@@ -171,7 +171,7 @@
   - [x] 问题3 解析增强：双赛道竞速（P2P + .torrent 缓存兜底）。新增 `metadataFetcher.mjs`（https/gzip/忽略SSL/重定向/Promise.any 多站竞速）；`torrentConfig` 加 TORRENT_CACHE_SITES(itorrents.org/.net)+CACHE_FETCH_TIMEOUT_MS(12s<NO_PEERS 25s)；`addMagnet` 抽 handleReady 统一就绪 + 竞速切换。itorrents 实测 200/3.8s、buffer→ready 403ms；真机 Sintel 秒解析
   - [x] 问题4 根目录整洁：git rm test-magnet.mjs/test-webtorrent-simple.mjs；删 server*.log；数据目录(Sintel/、test-download/、缓存成人残留)列给用户定夺
 - 验收：vite build 绿；真机 Electron 四问题逐一验证通过
-- 证据/产物：commit <待回填>；新增 electron/metadataFetcher.mjs；改 torrentConfig/torrentManager/index.css/ParsePage
+- 证据/产物：commit 00ca1d0；新增 electron/metadataFetcher.mjs；改 torrentConfig/torrentManager/index.css/ParsePage
 
 ---
 

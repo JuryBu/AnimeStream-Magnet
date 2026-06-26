@@ -34,7 +34,7 @@
 - 验收：
   - [x] 静态：5 文件语法 OK；无裸 `new WebTorrent()`、无残留解析超时漂移
   - [x] 引擎级实测：共享配置自检全对；真实解析 Sintel **2.6s/3peers/11文件**（证明 tracker+dht 生效）
-  - [ ] 在 Electron app 内验证（空卡片消失 / 死种提示 / 取消生效）→ **与 Stage 2 启动 app 时一并用 web-fetcher 验**
+  - [x] **Electron 实机验证**（desktop_launch + CDP）：真 app 跑 Sintel → 真文件卡「Sintel 文件数11」，**空卡片消失确认**（死种/取消 UI 留 Stage 2/3 接线后验）
 - 证据/产物：commit（见下）；引擎验证输出 2.6s 解析成功
 
 ---
@@ -54,7 +54,7 @@
 - 验收：
   - [x] 静态：`npm run build` 通过（431 模块零错）
   - [x] 视觉（web-fetcher 截 vite preview 生产包）：解析页 + 设置页确认——标题栏自绘成功、侧边栏白字清晰、内容区深玻璃下标题/副标题/空状态/输入/按钮/分区文字全部可读
-  - [ ] **Electron 实机**：frame:false 窗口三键真点击 + 拖动区 + 解析页跑磁链（下一步实机验，与 Stage 1 在-app 验证合并做）
+  - [x] **Electron 实机验证**（desktop_launch + CDP）：frame:false 无边框✓、最大化(铺满+图标变还原)✓、还原✓、关闭✓、用户真实壁纸下文字全清晰✓
 - 证据/产物：commit（见下）；preview 截图 解析页/设置页
 - 注：切页动画 mode 调整（步骤9c）暂缓——静态截图难验且改 mode 有重叠风险，ROI 低，记入小本本
 

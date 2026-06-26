@@ -138,15 +138,6 @@ const api = {
         return httpRequest('DELETE', `/api/directories/${type}/${encodeURIComponent(itemName)}`)
     },
 
-    async showInFolder(folderPath) {
-        if (isElectron()) {
-            return window.electronAPI.showInFolder(folderPath)
-        }
-        // 浏览器环境无法打开文件夹
-        console.log('Open folder:', folderPath)
-        return { success: true }
-    },
-
     // === 壁纸操作 ===
 
     async selectWallpaper() {

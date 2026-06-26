@@ -139,6 +139,9 @@ function ParsePage() {
                             onChange={(e) => setMagnetUri(e.target.value)}
                             onKeyPress={handleKeyPress}
                             placeholder="magnet:?xt=urn:btih:..."
+                            spellCheck={false}
+                            autoComplete="off"
+                            autoCorrect="off"
                             className="input-glass pl-12 pr-4"
                         />
                     </div>

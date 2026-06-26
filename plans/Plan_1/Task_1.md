@@ -161,6 +161,20 @@
 
 ---
 
+## Stage 9：解析能力增强 + 输入框体验修复 + 根目录整洁（用户第二轮反馈）
+
+- 目标：根治用户实机反馈的 4 问题（图标重合 / 文字恒白 / 解析能力弱 / 根目录乱）
+- 依据：`Plan_1_stage9_解析增强与体验修复.md`
+- 执行清单：
+  - [x] 问题1 图标重合：`.input-glass` 移入 `@layer components`，让 Tailwind `pl-12` 能覆盖其 padding（根因=普通 CSS 优先级高于 @layer utilities）；真机验证间距正常
+  - [x] 问题2 文字恒白：color 改 `var(--surface-text)` 跟随主题、placeholder 用 color-mix；真机切 light 主题 evaluate 实测 inputColor=rgb(42,42,58)=#2a2a3a；顺手关 spellcheck/autocomplete
+  - [x] 问题3 解析增强：双赛道竞速（P2P + .torrent 缓存兜底）。新增 `metadataFetcher.mjs`（https/gzip/忽略SSL/重定向/Promise.any 多站竞速）；`torrentConfig` 加 TORRENT_CACHE_SITES(itorrents.org/.net)+CACHE_FETCH_TIMEOUT_MS(12s<NO_PEERS 25s)；`addMagnet` 抽 handleReady 统一就绪 + 竞速切换。itorrents 实测 200/3.8s、buffer→ready 403ms；真机 Sintel 秒解析
+  - [x] 问题4 根目录整洁：git rm test-magnet.mjs/test-webtorrent-simple.mjs；删 server*.log；数据目录(Sintel/、test-download/、缓存成人残留)列给用户定夺
+- 验收：vite build 绿；真机 Electron 四问题逐一验证通过
+- 证据/产物：commit <待回填>；新增 electron/metadataFetcher.mjs；改 torrentConfig/torrentManager/index.css/ParsePage
+
+---
+
 ## 待复核 / 小本本
 
 - [ ] `saveFile` 路径在多文件种子下的真实行为待 Stage 4 实测确认（别照搬 mock 的 4 候选路径试探，要收敛成确定逻辑）
@@ -168,3 +182,7 @@
 - [ ] `client.get` 去重命中分支未 `registerTorrent`，可能「种子在但播放 404」（torrentManager.mjs:55-60），Stage 1 或 5 顺手加幂等注册
 - [ ] CORS `*` + stream 端点无鉴权：本机服务问题不大，但若未来考虑可加 token
 - [ ] mock 与 Electron 收敛后，评估 mock 是否长期保留（当前留作调试）
+- [ ] （Stage9）mock 后端接入缓存赛道（metadataFetcher 已是共享模块，可直接复用）
+- [ ] （Stage9）缓存 fetch 加 AbortController：cancel 解析时同步中止在途 HTTP（当前靠 settled 丢弃，fetch 仍后台跑到超时，无害但不优雅）
+- [ ] （Stage9）缓存命中切换可更聪明：A 已有 peer 且将 ready 时是否值得为缓存 destroy A（当前一律缓存优先）
+- [ ] （Stage9）调研 itorrents 失效时的冗余缓存源 / 国内镜像

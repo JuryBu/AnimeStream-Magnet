@@ -1,5 +1,6 @@
 import WebTorrent from 'webtorrent'
-import { WT_OPTIONS, ADD_OPTIONS, TIMEOUTS, classifyTimeout } from './torrentConfig.mjs'
+import { WT_OPTIONS, ADD_OPTIONS, TIMEOUTS, CACHE_FETCH_TIMEOUT_MS, classifyTimeout } from './torrentConfig.mjs'
+import { fetchTorrentFromCache } from './metadataFetcher.mjs'
 import { resolveCacheFilePath, isCacheFileComplete } from './torrentPaths.mjs'
 import path from 'path'
 import os from 'os'
@@ -53,7 +54,12 @@ class TorrentManager {
         })
     }
 
-    // 添加磁力链接（分级超时 + pending 跟踪 + 可中止 + 共享配置）
+    // 添加磁力链接（双赛道竞速：P2P + .torrent 缓存兜底 / 分级超时 / pending 跟踪 / 可中止）
+    //
+    // 赛道A：现有 P2P（DHT + tracker + BEP9 找 peer 要 metadata）。
+    // 赛道B：用 infohash 并发拉公共缓存站的 .torrent（metadataFetcher）→ 喂 client.add(buffer) 秒就绪。
+    // 谁先 ready 用谁；缓存命中时即便死种也能解析出文件列表，且常比 P2P 握手更快（顺带提速慢种）。
+    // 同一 infohash 不能在 client 内共存，故缓存命中时先 destroy 赛道A 再 add(buffer)。
     addMagnet(magnetUri) {
         return new Promise((resolve, reject) => {
             // 已就绪的种子直接复用
@@ -74,13 +80,15 @@ class TorrentManager {
             const startedAt = Date.now()
             console.log(`📥 [解析开始] ${magnetUri.substring(0, 60)}...`)
 
-            // 共享 ADD_OPTIONS（含公共 tracker + skipVerify:false），path 用本后端 CACHE_DIR
+            // 赛道A：共享 ADD_OPTIONS（含公共 tracker + skipVerify:false），path 用本后端 CACHE_DIR
             const torrent = this.client.add(magnetUri, {
                 ...ADD_OPTIONS,
                 path: CACHE_DIR,
             })
+            const infoHash = torrent.infoHash  // magnet 同步带 infohash（缓存赛道据此拉取）
 
             let settled = false
+            let cacheTorrent = null  // 缓存赛道 add(buffer) 出来的种子（清理用）
             // 统一收尾：标记已结束 + 清两个 timer + 出台账（超时/就绪/错误/取消都走它，幂等）
             const finish = () => {
                 if (settled) return
@@ -90,56 +98,18 @@ class TorrentManager {
                 this.pendingMagnets.delete(magnetUri)
             }
 
-            // ① 早判：NO_PEERS_GRACE_MS 到点仍无 peer 且无 metadata → 判死种
-            const noPeersTimer = setTimeout(() => {
-                if (settled) return
-                if (torrent.numPeers === 0 && !torrent.metadata) {
-                    const { message } = classifyTimeout(0)
-                    console.error(`❌ [解析失败·无做种者] ${Math.round((Date.now() - startedAt) / 1000)}s, peers=0`)
-                    finish()
-                    torrent.destroy()
-                    reject(new Error(message))
-                } else {
-                    console.log(`⏳ [解析进行中] ${Math.round((Date.now() - startedAt) / 1000)}s, peers=${torrent.numPeers}, metadata=${!!torrent.metadata}`)
-                }
-            }, TIMEOUTS.NO_PEERS_GRACE_MS)
-
-            // ② 元数据硬上限：METADATA_MS 到点仍没 ready → 按当时 peers 分类
-            const metadataTimer = setTimeout(() => {
-                if (settled) return
-                const { message } = classifyTimeout(torrent.numPeers)
-                console.error(`❌ [解析超时] ${Math.round((Date.now() - startedAt) / 1000)}s, peers=${torrent.numPeers}`)
-                finish()
-                torrent.destroy()
-                reject(new Error(message))
-            }, TIMEOUTS.METADATA_MS)
-
-            // 登记到 pending（供 getPendingMagnets 展示 + cancel 中止）
-            // finish 暴露给 cancel：标记 settled + 清 timer + 出台账，避免取消后 noPeersTimer 仍空转
-            this.pendingMagnets.set(magnetUri, {
-                torrent, reject, finish, startedAt,
-                name: null, infoHash: torrent.infoHash || null,
-            })
-
-            torrent.on('metadata', () => {
-                console.log(`📦 [Metadata] ${torrent.name} (用时 ${Math.round((Date.now() - startedAt) / 1000)}s, peers=${torrent.numPeers})`)
-                // 回填台账，供 getPendingMagnets 展示种子名
-                const entry = this.pendingMagnets.get(magnetUri)
-                if (entry) { entry.name = torrent.name; entry.infoHash = torrent.infoHash }
-            })
-
-            // ready 事件 - 此时 files 完全可用
-            torrent.on('ready', () => {
+            // 统一就绪处理：赛道A 的 ready / 缓存赛道 add(buffer) 的 ready 都走这（幂等）
+            const handleReady = (t, via) => {
                 if (settled) return
                 finish()
-                console.log(`✅ [解析就绪] ${torrent.name}, 文件数 ${torrent.files.length}, 用时 ${Math.round((Date.now() - startedAt) / 1000)}s`)
+                console.log(`✅ [解析就绪·${via}] ${t.name}, 文件数 ${t.files.length}, 用时 ${Math.round((Date.now() - startedAt) / 1000)}s`)
 
                 // 解析后不自动下载（观看优先理念）：取消所有文件选择
-                torrent.files.forEach(file => file.deselect())
-                torrent.deselect(0, torrent.pieces.length - 1, false)
+                t.files.forEach(file => file.deselect())
+                try { t.deselect(0, t.pieces.length - 1, false) } catch { /* 边界容错 */ }
 
-                this.torrents.set(torrent.infoHash, {
-                    torrent,
+                this.torrents.set(t.infoHash, {
+                    torrent: t,
                     isPaused: false,
                     addedAt: Date.now(),
                     status: 'parsed', // parsed / streaming / downloading / completed
@@ -147,20 +117,90 @@ class TorrentManager {
                 })
 
                 // 注册到流媒体服务器（传递元数据）
-                this.streamServer.registerTorrent(torrent, {
+                this.streamServer.registerTorrent(t, {
                     status: 'parsed',
                     downloadingFiles: new Set(),
                 })
 
-                resolve(torrent)
+                resolve(t)
+            }
+
+            // ① 早判：NO_PEERS_GRACE_MS 到点仍无 peer 且无 metadata → 判死种
+            //    （缓存超时 12s < 本窗口 25s，到点时缓存赛道必已有结论，判死不会误杀）
+            const noPeersTimer = setTimeout(() => {
+                if (settled) return
+                const peers = (() => { try { return torrent.numPeers } catch { return 0 } })()
+                const meta = (() => { try { return torrent.metadata } catch { return null } })()
+                if (peers === 0 && !meta && !cacheTorrent) {
+                    const { message } = classifyTimeout(0)
+                    console.error(`❌ [解析失败·无做种者] ${Math.round((Date.now() - startedAt) / 1000)}s, peers=0`)
+                    finish()
+                    try { torrent.destroy() } catch { /* 可能已被缓存赛道销毁 */ }
+                    reject(new Error(message))
+                } else {
+                    console.log(`⏳ [解析进行中] ${Math.round((Date.now() - startedAt) / 1000)}s, peers=${peers}, metadata=${!!meta}, cache=${!!cacheTorrent}`)
+                }
+            }, TIMEOUTS.NO_PEERS_GRACE_MS)
+
+            // ② 元数据硬上限：METADATA_MS 到点仍没 ready → 按当时 peers 分类
+            const metadataTimer = setTimeout(() => {
+                if (settled) return
+                const peers = (() => { try { return torrent.numPeers } catch { return 0 } })()
+                const { message } = classifyTimeout(peers)
+                console.error(`❌ [解析超时] ${Math.round((Date.now() - startedAt) / 1000)}s, peers=${peers}`)
+                finish()
+                try { torrent.destroy() } catch { }
+                try { cacheTorrent?.destroy() } catch { }
+                reject(new Error(message))
+            }, TIMEOUTS.METADATA_MS)
+
+            // 登记到 pending（供 getPendingMagnets 展示 + cancel 中止）
+            // finish 暴露给 cancel：标记 settled + 清 timer + 出台账，避免取消后 noPeersTimer 仍空转
+            this.pendingMagnets.set(magnetUri, {
+                torrent, reject, finish, startedAt,
+                name: null, infoHash: infoHash || null,
             })
 
-            torrent.on('error', (err) => {
-                if (settled) return
-                console.error(`❌ [解析错误] ${err.message}`)
-                finish()
-                reject(err)
+            // 赛道A 事件
+            torrent.on('metadata', () => {
+                console.log(`📦 [Metadata·P2P] ${torrent.name} (用时 ${Math.round((Date.now() - startedAt) / 1000)}s, peers=${torrent.numPeers})`)
+                const entry = this.pendingMagnets.get(magnetUri)
+                if (entry) { entry.name = torrent.name; entry.infoHash = torrent.infoHash }
             })
+            torrent.on('ready', () => handleReady(torrent, 'P2P'))
+            torrent.on('error', (err) => {
+                console.error(`❌ [赛道A错误] ${err.message}`)
+                // 若连 infohash 都没有（缓存赛道无从启动）→ 没救，直接失败；否则交给缓存赛道 / timer
+                if (settled || cacheTorrent) return
+                if (!infoHash) {
+                    finish()
+                    reject(err)
+                }
+            })
+
+            // 赛道B：缓存兜底（并行竞速）。命中则切换：销毁赛道A → add(buffer) → 秒就绪。
+            if (infoHash) {
+                fetchTorrentFromCache(infoHash, CACHE_FETCH_TIMEOUT_MS).then((buffer) => {
+                    if (settled || !buffer) return
+                    console.log(`📦 [缓存命中] ${infoHash.slice(0, 8)}... 拉到 .torrent ${buffer.length}B，切缓存赛道`)
+                    const addFromBuffer = () => {
+                        if (settled) return
+                        try {
+                            cacheTorrent = this.client.add(buffer, { ...ADD_OPTIONS, path: CACHE_DIR })
+                        } catch (e) {
+                            console.error(`❌ [缓存赛道 add 失败] ${e.message}（交回 timer 兜底）`)
+                            return
+                        }
+                        if (cacheTorrent.ready) handleReady(cacheTorrent, '缓存')
+                        else {
+                            cacheTorrent.on('ready', () => handleReady(cacheTorrent, '缓存'))
+                            cacheTorrent.on('error', (e) => console.error(`❌ [缓存赛道错误] ${e.message}`))
+                        }
+                    }
+                    // 同 infohash 不能共存：先销毁赛道A（回调里再 add，确保 infohash 已释放）
+                    try { torrent.destroy(addFromBuffer) } catch { addFromBuffer() }
+                }).catch(() => { /* 缓存赛道失败静默，等赛道A 或 timer 收尾 */ })
+            }
         })
     }
 

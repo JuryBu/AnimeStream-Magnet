@@ -141,26 +141,32 @@ body,
     color: var(--primary-pink-dark);
 }
 
-/* 输入框样式 */
-.input-glass {
-    background: rgba(255, 255, 255, 0.10);
-    border: 2px solid rgba(255, 255, 255, 0.18);
-    border-radius: 12px;
-    padding: 0.875rem 1rem;
-    font-size: 1rem;
-    color: #f3f3f7;
-    transition: all 0.3s ease;
-    outline: none;
-    width: 100%;
-}
+/* 输入框样式
+   放进 @layer components：让 Tailwind 的 utilities（如 pl-12/pr-4）能正常覆盖本类的 padding。
+   否则普通 CSS 优先级高于 @layer utilities，pl-12 会被本类的 padding 简写压掉 → 图标与文本重合。 */
+@layer components {
+    .input-glass {
+        background: rgba(255, 255, 255, 0.10);
+        border: 2px solid rgba(255, 255, 255, 0.18);
+        border-radius: 12px;
+        padding: 0.875rem 1rem;
+        font-size: 1rem;
+        /* 跟随主题：dark→浅字 light→深字(#2a2a3a)，不再写死白色（亮背景下看不见）*/
+        color: var(--surface-text, #f3f3f7);
+        transition: all 0.3s ease;
+        outline: none;
+        width: 100%;
+    }
 
-.input-glass:focus {
-    border-color: var(--primary-pink);
-    box-shadow: 0 0 0 3px rgba(255, 183, 197, 0.2);
-}
+    .input-glass:focus {
+        border-color: var(--primary-pink);
+        box-shadow: 0 0 0 3px rgba(255, 183, 197, 0.2);
+    }
 
-.input-glass::placeholder {
-    color: rgba(230, 230, 240, 0.55);
+    /* 占位符=主题文字色的半透明，亮暗主题都可读 */
+    .input-glass::placeholder {
+        color: color-mix(in srgb, var(--surface-text, #e6e6f0) 50%, transparent);
+    }
 }
 
 /* 卡片样式 */

@@ -46,6 +46,24 @@ export const WSS_TRACKERS = [
     'wss://tracker.fastcast.nz',
 ]
 
+// ─────────────────────────────────────────────
+// .torrent 缓存站（解析「第二赛道」：用 infohash 直接 HTTP 拉 .torrent 文件）
+// 这是把解析能力从「纯 P2P」提升到「死种也能出文件列表」的关键：
+//   缓存站按 infohash 存过的 .torrent，HTTP 秒取 → 喂 client.add(buffer) 立即就绪，
+//   不依赖能否连上 peer（实测拉 Sintel 3.8s、buffer→ready 403ms）。
+// {HASH} 占位符在 fetch 时替换为「大写 HEX」infohash（itorrents 要求 A-F 大写）。
+// 2026 实测：itorrents 系最稳；并发多个域名取最快成功者，失败者无害。
+// ⚠️ 缓存站只对「曾被缓存过」的种子有效，不是万能，故只作 P2P 的兜底/提速赛道。
+// ─────────────────────────────────────────────
+export const TORRENT_CACHE_SITES = [
+    'https://itorrents.org/torrent/{HASH}.torrent',
+    'https://itorrents.net/torrent/{HASH}.torrent',
+]
+
+// 缓存赛道单次拉取超时（ms）。设得比 NO_PEERS_GRACE_MS(25s) 短，
+// 保证「死种早判」前缓存赛道已有结论，逻辑不打架。
+export const CACHE_FETCH_TIMEOUT_MS = 12_000
+
 // Node 后端实际 announce 用这个（语义清晰的别名）
 export const NODE_TRACKERS = UDP_TRACKERS
 

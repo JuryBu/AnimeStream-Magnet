@@ -14,8 +14,8 @@
 
 - ✅ **现状摸底 + 根因诊断 + 设计意图复原**（详见 [Plan_1/Plan_1.md](Plan_1/Plan_1.md)）
 - ✅ **去敏感审核**：成人测试磁链已换 Sintel；敏感物（node_modules / Sintel.mp4 / test-download / *.log）已 gitignore
-- ✅ **本地 git**：baseline commit `62988a7` @ `master`，工作分支 `dev`；public 远端 `github.com/JuryBu/AnimeStream-Magnet` 待 push（push 前再线上抽查）
-- 🔄 **进行中**：Plan_1 各 Stage 执行（见 [Task_1.md](Plan_1/Task_1.md)）
+- ✅ **已上线**：public 远端 `github.com/JuryBu/AnimeStream-Magnet`（main 分支，Stage 0-8 全部 push）
+- ✅ **Stage 9**（2026-06-27 第二轮反馈）：解析双赛道竞速(P2P + .torrent 缓存兜底) + 输入框图标/配色修复 + 根目录整洁，真机验证通过（见 [Task_1.md](Plan_1/Task_1.md)）
 
 ## 🗺️ Stage 速览（后端 ↔ 前端**交错推进**，每轮都有看得见的成果）
 
@@ -29,6 +29,7 @@
 | 6 | 前端 | 主题跟壁纸自适应（设置开关）+ 种子健康度显示 | `Plan_1/Plan_1_stage6_主题自适应.md` |
 | 7 | 增强 | 历史一键重解析 + 收藏夹 + 下载队列 | `Plan_1/Plan_1_stage7_增强.md` |
 | 8 | 收尾 | 字体本地化 + 生产打包 + push | `Plan_1/Plan_1_stage8_收尾.md` |
+| 9 | 全栈 | 解析双赛道竞速(P2P + .torrent 缓存兜底) + 输入框图标/配色修复 + 根目录整洁 | `Plan_1/Plan_1_stage9_解析增强与体验修复.md` |
 
 ## 🧭 全局决策准则（用户定，自主决策时最高纲领）
 

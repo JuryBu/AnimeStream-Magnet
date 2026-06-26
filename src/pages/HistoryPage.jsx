@@ -4,9 +4,12 @@ import {
     HiOutlineClock,
     HiOutlineTrash,
     HiOutlineLink,
-    HiOutlineRefresh
+    HiOutlineRefresh,
+    HiOutlineClipboardCopy
 } from 'react-icons/hi'
+import { useNavigate } from 'react-router-dom'
 import { useHistory } from '../hooks/useHistory'
+import { useParse } from '../hooks/useParse.jsx'
 
 // 格式化时间戳
 function formatTimestamp(timestamp) {
@@ -39,6 +42,15 @@ function HistoryPage() {
     const { history, maxItems, clearHistory, removeHistoryItem, updateMaxItems } = useHistory()
     const [showClearConfirm, setShowClearConfirm] = useState(false)
     const [selectedMaxItems, setSelectedMaxItems] = useState(maxItems)
+    const navigate = useNavigate()
+    const { addMagnet } = useParse()
+
+    // 一键重解析：跳转解析页 + 丢回解析流程（useParse 是全局 Context，跳页后仍继续）
+    const handleReparse = (magnetUri) => {
+        if (!magnetUri) return
+        navigate('/')
+        addMagnet(magnetUri)
+    }
 
     // 处理清空历史
     const handleClearHistory = async () => {
@@ -200,11 +212,18 @@ function HistoryPage() {
                                     {/* 操作按钮 */}
                                     <div className="flex items-center gap-1">
                                         <button
-                                            onClick={() => copyMagnet(item.magnetUri)}
+                                            onClick={() => handleReparse(item.magnetUri)}
                                             className="p-2 rounded-lg hover:bg-white/30 text-gray-500 hover:text-purple-500 transition-colors"
-                                            title="复制磁力链接"
+                                            title="重新解析"
                                         >
                                             <HiOutlineRefresh className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            onClick={() => copyMagnet(item.magnetUri)}
+                                            className="p-2 rounded-lg hover:bg-white/30 text-gray-500 hover:text-blue-500 transition-colors"
+                                            title="复制磁力链接"
+                                        >
+                                            <HiOutlineClipboardCopy className="w-4 h-4" />
                                         </button>
                                         <button
                                             onClick={() => removeHistoryItem(item.timestamp)}

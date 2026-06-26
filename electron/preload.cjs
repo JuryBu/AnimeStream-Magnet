@@ -56,4 +56,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
         ipcRenderer.on('WINDOW_MAXIMIZE_STATE', handler)
         return () => ipcRenderer.removeListener('WINDOW_MAXIMIZE_STATE', handler)
     },
+
+    // === 主题 ===
+    getThemeMode: () => ipcRenderer.invoke('GET_THEME_MODE'),
+    setThemeMode: (mode) => ipcRenderer.invoke('SET_THEME_MODE', mode),
+    setWindowBg: (hex) => ipcRenderer.invoke('SET_WINDOW_BG', hex),
 })

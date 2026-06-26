@@ -11,6 +11,7 @@ import HistoryPage from './pages/HistoryPage'
 import SettingsPage from './pages/SettingsPage'
 import StoragePage from './pages/StoragePage'
 import { WallpaperProvider } from './hooks/useWallpaper.jsx'
+import { ThemeProvider } from './hooks/useTheme.jsx'
 import { ParseProvider } from './hooks/useParse.jsx'
 
 function App() {
@@ -44,6 +45,7 @@ function App() {
 
     return (
         <WallpaperProvider>
+            <ThemeProvider>
             <ParseProvider>
                 <div className="relative w-full h-full flex flex-col">
                     {/* 背景层（fixed 铺满整窗，含标题栏下方）*/}
@@ -80,6 +82,7 @@ function App() {
                     </div>
                 </div>
             </ParseProvider>
+            </ThemeProvider>
         </WallpaperProvider>
     )
 }

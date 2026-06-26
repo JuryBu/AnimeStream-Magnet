@@ -120,11 +120,14 @@
 - 目标：主题可选跟随壁纸；解析结果显示种子健康度帮判断
 - 依据：`Plan_1_stage6_主题自适应.md`
 - 执行清单：
-  - [ ] 设置加开关：固定深色玻璃（默认）/ 跟随壁纸主色调
-  - [ ] 实现壁纸主色采样（canvas 取色，轻量不引库），驱动标题栏/侧边栏配色
-  - [ ] 解析结果/文件列表显示种子健康度（peers/seeders/可播性提示）
-- 验收：开关切换即时生效；健康度数据真实
-- 证据/产物：改动清单、两种主题截图
+  - [x] **6a 健康度**：main ADD_MAGNET 补 numPeers/length；新增 utils/health.js（getHealth→等级/色/可播性，诚实「连接源」）；ParsePage 卡片健康度徽章+轮询拿peers；FileList 视频可播性圆点（commit 47c6fbd）
+  - [x] **6b 主题开关**：设置加「外观主题」三选一（深色玻璃/跟随壁纸/浅色玻璃）+ electron-store 持久化(GET/SET_THEME_MODE/SET_WINDOW_BG IPC)
+  - [x] 壁纸主色采样：新增 useThemeColor.js（canvas 32×32 均值+亮度,零依赖,跨域污染兜底）+ useTheme.jsx（注入 CSS 变量+data-theme+回写窗口色）
+  - [x] Stage2 玻璃面token化：.glass-dark/.content-surface 吃 --surface-*；灰字remap 限 [data-theme=dark]（浅色主题灰字保持深色）；Sidebar 文字吃 --sidebar-text
+- 验收（**Electron 实机**）：
+  - [x] 健康度：Sintel 解析→🟢源充足·14 peers·可以流畅预览 + 视频绿色可播性圆点 ✓
+  - [x] 主题切换：浅色玻璃→内容区转浅+文字转深+灰字remap关闭仍可读+active高亮 ✓；跟随壁纸→采样明亮壁纸→data-theme=light、surface浅、**无 SecurityError** ✓
+- 证据/产物：commit 47c6fbd(6a) + 见下(6b)；健康度/浅色/跟随壁纸截图
 
 ---
 

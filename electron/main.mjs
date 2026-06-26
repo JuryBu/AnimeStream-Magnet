@@ -23,6 +23,7 @@ const store = new Store({
         wallpaperOpacity: 0.8, // 壁纸透明度
         history: [],
         maxHistoryItems: 100,
+        themeMode: 'dark', // 'dark' | 'wallpaper' | 'light'
     }
 })
 
@@ -438,6 +439,19 @@ function setupIpcHandlers() {
     })
     ipcMain.handle('WINDOW_IS_MAXIMIZED', () => {
         return mainWindow?.isMaximized() ?? false
+    })
+
+    // === 主题 ===
+    ipcMain.handle('GET_THEME_MODE', () => store.get('themeMode', 'dark'))
+    ipcMain.handle('SET_THEME_MODE', (event, mode) => {
+        store.set('themeMode', mode)
+        return true
+    })
+    ipcMain.handle('SET_WINDOW_BG', (event, hex) => {
+        if (mainWindow && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+            mainWindow.setBackgroundColor(hex)
+        }
+        return true
     })
 }
 

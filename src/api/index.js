@@ -325,6 +325,21 @@ const api = {
         return () => { }
     },
 
+    // === 主题（浏览器降级走 localStorage）===
+    async getThemeMode() {
+        if (isElectron()) return window.electronAPI.getThemeMode()
+        return localStorage.getItem('themeMode') || 'dark'
+    },
+    async setThemeMode(mode) {
+        if (isElectron()) return window.electronAPI.setThemeMode(mode)
+        localStorage.setItem('themeMode', mode)
+        return true
+    },
+    async setWindowBg(hex) {
+        if (isElectron()) return window.electronAPI.setWindowBg(hex)
+        return true  // 浏览器无原生标题栏，no-op
+    },
+
     // 获取当前运行环境
     getEnvironment() {
         return isElectron() ? 'electron' : 'browser'

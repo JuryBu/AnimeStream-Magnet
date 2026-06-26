@@ -68,14 +68,14 @@ function Sidebar() {
 
                                     {/* 图标 */}
                                     <item.icon
-                                        className={`w-6 h-6 transition-colors duration-300 ${isActive ? 'text-pink-400' : 'text-white/85 group-hover:text-pink-300'
-                                            }`}
+                                        className="w-6 h-6 transition-colors duration-300"
+                                        style={{ color: isActive ? '#f472b6' : 'var(--sidebar-text)' }}
                                     />
 
                                     {/* 标签 */}
                                     <span
-                                        className={`text-xs mt-1 font-medium nav-label transition-colors duration-300 ${isActive ? 'text-pink-400' : 'text-white/85 group-hover:text-pink-300'
-                                            }`}
+                                        className="text-xs mt-1 font-medium nav-label transition-colors duration-300"
+                                        style={{ color: isActive ? '#f472b6' : 'var(--sidebar-text)' }}
                                     >
                                         {item.label}
                                     </span>

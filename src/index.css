@@ -34,6 +34,13 @@ body,
     --glass-dark: rgba(0, 0, 0, 0.15);
     --shadow-soft: 0 8px 32px rgba(255, 183, 197, 0.3);
     --shadow-glow: 0 0 20px rgba(135, 206, 235, 0.4);
+
+    /* Stage 6 主题变量（由 useTheme 注入；此处 dark 预设默认值，防注入前闪烁）*/
+    --surface-sidebar: rgba(24, 24, 42, 0.62);
+    --surface-content: rgba(22, 22, 40, 0.55);
+    --surface-text: rgba(240, 240, 248, 0.92);
+    --sidebar-text: rgba(255, 255, 255, 0.85);
+    --veil-rgb: 10, 10, 22;
 }
 
 /* 滚动条美化 */
@@ -72,7 +79,7 @@ body,
 }
 
 .glass-dark {
-    background: rgba(24, 24, 42, 0.62);
+    background: var(--surface-sidebar, rgba(24, 24, 42, 0.62));
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -328,13 +335,13 @@ body,
 /* 主内容区：深色玻璃底（替代过透的 .glass）+ 默认浅色字基线 */
 .content-surface {
     position: relative;
-    background: rgba(22, 22, 40, 0.55);
+    background: var(--surface-content, rgba(22, 22, 40, 0.55));
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     border: 1px solid rgba(255, 255, 255, 0.10);
     box-shadow: var(--shadow-soft);
     isolation: isolate;
-    color: rgba(240, 240, 248, 0.92);
+    color: var(--surface-text, rgba(240, 240, 248, 0.92));
 }
 
 /* 联动蒙版：浓度由 --veil 控（React 按壁纸 opacity 注入）压在内容下、玻璃上 */
@@ -343,7 +350,7 @@ body,
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: rgba(10, 10, 22, var(--veil, 0.18));
+    background: rgba(var(--veil-rgb, 10, 10, 22), var(--veil, 0.18));
     pointer-events: none;
     z-index: -1;
 }
@@ -361,36 +368,36 @@ body,
 
 /* 深色内容区适配：把页面里为浅底设计的深灰文字 / 浅灰按钮底，
    在 .content-surface 作用域内统一重映射为深色主题适配色。
-   .content-surface .text-gray-X 特异性(0,2,0) 天然高于 Tailwind 单类(0,1,0)，无需 !important，
+   [data-theme="dark"] .content-surface .text-gray-X 特异性(0,2,0) 天然高于 Tailwind 单类(0,1,0)，无需 !important，
    且自动覆盖所有现有页面与未来新页，保留「深灰=更醒目→浅色更亮」的层级。*/
-.content-surface .text-gray-700 {
+[data-theme="dark"] .content-surface .text-gray-700 {
     color: rgba(238, 240, 248, 0.95);
 }
 
-.content-surface .text-gray-600 {
+[data-theme="dark"] .content-surface .text-gray-600 {
     color: rgba(228, 230, 240, 0.88);
 }
 
-.content-surface .text-gray-500 {
+[data-theme="dark"] .content-surface .text-gray-500 {
     color: rgba(206, 210, 224, 0.78);
 }
 
-.content-surface .text-gray-400 {
+[data-theme="dark"] .content-surface .text-gray-400 {
     color: rgba(186, 190, 206, 0.66);
 }
 
-.content-surface .bg-gray-200 {
+[data-theme="dark"] .content-surface .bg-gray-200 {
     background-color: rgba(255, 255, 255, 0.12);
 }
 
-.content-surface .bg-gray-300 {
+[data-theme="dark"] .content-surface .bg-gray-300 {
     background-color: rgba(255, 255, 255, 0.18);
 }
 
-.content-surface .hover\:bg-gray-200:hover {
+[data-theme="dark"] .content-surface .hover\:bg-gray-200:hover {
     background-color: rgba(255, 255, 255, 0.16);
 }
 
-.content-surface .hover\:bg-gray-300:hover {
+[data-theme="dark"] .content-surface .hover\:bg-gray-300:hover {
     background-color: rgba(255, 255, 255, 0.22);
 }

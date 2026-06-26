@@ -13,6 +13,7 @@ import {
     HiOutlineX
 } from 'react-icons/hi'
 import { useWallpaper } from '../hooks/useWallpaper.jsx'
+import { useTheme } from '../hooks/useTheme.jsx'
 
 function SettingsPage() {
     const {
@@ -30,6 +31,7 @@ function SettingsPage() {
         updateOpacity,
         goToWallpaper,
     } = useWallpaper()
+    const { themeMode, setThemeMode } = useTheme()
 
     const [downloadPath, setDownloadPath] = useState('')
     const [showClearConfirm, setShowClearConfirm] = useState(false)
@@ -110,6 +112,30 @@ function SettingsPage() {
             </div>
 
             <div className="space-y-6">
+                {/* 外观主题 */}
+                <div className="card">
+                    <h2 className="font-semibold text-gray-700 mb-4 flex items-center gap-2">
+                        🎨 外观主题
+                    </h2>
+                    <div className="grid grid-cols-3 gap-3">
+                        {[
+                            { value: 'dark', label: '深色玻璃', icon: '🌙', desc: '默认·任何壁纸都清晰' },
+                            { value: 'wallpaper', label: '跟随壁纸', icon: '🖼️', desc: '取壁纸主色调' },
+                            { value: 'light', label: '浅色玻璃', icon: '☀️', desc: '适合明亮壁纸' },
+                        ].map(opt => (
+                            <button
+                                key={opt.value}
+                                onClick={() => setThemeMode(opt.value)}
+                                className={`p-3 rounded-xl text-center transition-all ${themeMode === opt.value ? 'bg-pink-400 text-white shadow-lg' : 'bg-white/20 hover:bg-white/30'}`}
+                            >
+                                <div className="text-2xl mb-1">{opt.icon}</div>
+                                <div className="text-sm font-medium">{opt.label}</div>
+                                <div className="text-xs opacity-70 mt-0.5">{opt.desc}</div>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
                 {/* 下载路径设置 */}
                 <div className="card">
                     <h2 className="font-semibold text-gray-700 mb-4 flex items-center gap-2">

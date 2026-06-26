@@ -6,12 +6,18 @@ export function useTorrent() {
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState(null)
 
-    // 轮询获取进度
+    // 轮询获取进度（值无变化不 setState，避免每秒空转触发整树重渲染）
     useEffect(() => {
+        let last = ''
         const fetchProgress = async () => {
             try {
                 const progress = await api.getProgress()
-                setTorrents(Array.isArray(progress) ? progress : [])
+                const arr = Array.isArray(progress) ? progress : []
+                const sig = JSON.stringify(arr)
+                if (sig !== last) {
+                    last = sig
+                    setTorrents(arr)
+                }
             } catch (err) {
                 console.error('Failed to get progress:', err)
             }

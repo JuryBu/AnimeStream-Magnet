@@ -305,6 +305,26 @@ const api = {
         return true
     },
 
+    // === 窗口控制（仅 Electron 有意义；浏览器降级为空操作）===
+    windowMinimize() {
+        if (isElectron()) return window.electronAPI.windowMinimize()
+    },
+    windowToggleMaximize() {
+        if (isElectron()) return window.electronAPI.windowToggleMaximize()
+        return false
+    },
+    windowClose() {
+        if (isElectron()) return window.electronAPI.windowClose()
+    },
+    async windowIsMaximized() {
+        if (isElectron()) return window.electronAPI.windowIsMaximized()
+        return false
+    },
+    onWindowMaximizeState(cb) {
+        if (isElectron()) return window.electronAPI.onWindowMaximizeState(cb)
+        return () => { }
+    },
+
     // 获取当前运行环境
     getEnvironment() {
         return isElectron() ? 'electron' : 'browser'

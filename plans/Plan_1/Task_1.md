@@ -44,14 +44,19 @@
 - 目标：界面顺眼、任何壁纸下都看得清、切页流畅
 - 依据：`Plan_1_stage2_主题可读性.md`、用户实机截图反馈
 - 执行清单：
-  - [ ] `main.mjs`：`frame:false` + `Menu.setApplicationMenu(null)`（DevTools 留快捷键）
-  - [ ] 新建 `src/components/TitleBar.jsx`：玻璃质感标题栏（图标+标题 + 最小化/最大化/关闭），`-webkit-app-region: drag` + 按钮区 no-drag
-  - [ ] preload + main 补窗口控制 IPC（minimize/maximize/close）
-  - [ ] `Sidebar.jsx`：加深 `glass-dark` 底 + 未选中文字换高对比色 + 文字阴影（替换 `text-gray-600`）
-  - [ ] `App.jsx` 内容区 `.glass`：加受壁纸透明度联动的暗色蒙版 + 文字阴影，根治「浅壁纸文字被吞」
-  - [ ] 流畅度：评估每秒全量轮询重渲染、多层 backdrop-filter、切页重挂，做掉能优化的
-- 验收：web-fetcher 截图对比浅/深两种壁纸下标题栏、侧边栏、内容区均清晰；切页不卡顿
-- 证据/产物：改动清单、前后对比截图
+  - [x] `main.mjs`：`frame:false` + `Menu.setApplicationMenu(null)` + 最大化状态推送
+  - [x] 新建 `src/components/TitleBar.jsx`：玻璃标题栏（图标+标题 + 最小化/最大化/关闭，drag/no-drag，订阅最大化态）
+  - [x] preload + main + api 适配层 补窗口控制 IPC（minimize/toggleMaximize/close/isMaximized/onMaximizeState）
+  - [x] `Sidebar.jsx`：未选中 `text-gray-600→text-white/85` + `nav-label` 阴影；`.glass-dark` 0.4→0.62
+  - [x] `App.jsx` 重排为 flex-col + `min-h-0`；内容区换 `<ContentSurface>`（深玻璃 + 受壁纸 opacity 联动的 `--veil` 蒙版 + 文字阴影）
+  - [x] 流畅度：useTorrent 轮询签名去抖（值不变不 setState）；`.card`/`.input-glass` 去嵌套 backdrop-filter
+  - [x] 深底化连带：集中 CSS 重映射 `.content-surface .text-gray-X / .bg-gray-X`（类级根治 56 处深灰文字 + 浅灰按钮底，覆盖全部页面）
+- 验收：
+  - [x] 静态：`npm run build` 通过（431 模块零错）
+  - [x] 视觉（web-fetcher 截 vite preview 生产包）：解析页 + 设置页确认——标题栏自绘成功、侧边栏白字清晰、内容区深玻璃下标题/副标题/空状态/输入/按钮/分区文字全部可读
+  - [ ] **Electron 实机**：frame:false 窗口三键真点击 + 拖动区 + 解析页跑磁链（下一步实机验，与 Stage 1 在-app 验证合并做）
+- 证据/产物：commit（见下）；preview 截图 解析页/设置页
+- 注：切页动画 mode 调整（步骤9c）暂缓——静态截图难验且改 mode 有重叠风险，ROI 低，记入小本本
 
 ---
 

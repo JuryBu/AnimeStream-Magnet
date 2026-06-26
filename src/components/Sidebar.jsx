@@ -68,13 +68,13 @@ function Sidebar() {
 
                                     {/* 图标 */}
                                     <item.icon
-                                        className={`w-6 h-6 transition-colors duration-300 ${isActive ? 'text-pink-500' : 'text-gray-600 group-hover:text-pink-400'
+                                        className={`w-6 h-6 transition-colors duration-300 ${isActive ? 'text-pink-400' : 'text-white/85 group-hover:text-pink-300'
                                             }`}
                                     />
 
                                     {/* 标签 */}
                                     <span
-                                        className={`text-xs mt-1 font-medium transition-colors duration-300 ${isActive ? 'text-pink-500' : 'text-gray-600 group-hover:text-pink-400'
+                                        className={`text-xs mt-1 font-medium nav-label transition-colors duration-300 ${isActive ? 'text-pink-400' : 'text-white/85 group-hover:text-pink-300'
                                             }`}
                                     >
                                         {item.label}

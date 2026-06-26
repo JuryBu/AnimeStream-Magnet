@@ -72,10 +72,10 @@ body,
 }
 
 .glass-dark {
-    background: rgba(30, 30, 50, 0.4);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(24, 24, 42, 0.62);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 /* 渐变背景 */
@@ -118,9 +118,8 @@ body,
 }
 
 .btn-secondary {
-    background: var(--glass-white);
-    backdrop-filter: blur(10px);
-    color: #666;
+    background: rgba(255, 255, 255, 0.10);
+    color: rgba(245, 245, 250, 0.9);
     border: 1px solid rgba(255, 183, 197, 0.3);
     padding: 0.75rem 1.5rem;
     border-radius: 12px;
@@ -137,13 +136,12 @@ body,
 
 /* 输入框样式 */
 .input-glass {
-    background: var(--glass-white);
-    backdrop-filter: blur(10px);
-    border: 2px solid rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.10);
+    border: 2px solid rgba(255, 255, 255, 0.18);
     border-radius: 12px;
     padding: 0.875rem 1rem;
     font-size: 1rem;
-    color: #333;
+    color: #f3f3f7;
     transition: all 0.3s ease;
     outline: none;
     width: 100%;
@@ -155,15 +153,15 @@ body,
 }
 
 .input-glass::placeholder {
-    color: rgba(100, 100, 100, 0.6);
+    color: rgba(230, 230, 240, 0.55);
 }
 
 /* 卡片样式 */
 .card {
-    background: var(--glass-white);
-    backdrop-filter: blur(16px);
+    /* 内容区已是一层深玻璃，卡片去掉自身 backdrop-filter（避免玻璃叠玻璃二次模糊）*/
+    background: rgba(255, 255, 255, 0.10);
     border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     padding: 1.5rem;
     box-shadow: var(--shadow-soft);
     transition: all 0.3s ease;
@@ -288,4 +286,111 @@ body,
     opacity: 0;
     transform: translateX(-20px);
     transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+/* ===== Stage 2: 自绘标题栏 / 内容区深玻璃 / 可读性 ===== */
+
+/* 自绘玻璃标题栏 */
+.titlebar {
+    background: rgba(20, 20, 35, 0.55);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    position: relative;
+    z-index: 50;
+    flex-shrink: 0;
+}
+
+.titlebar-btn {
+    width: 32px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    color: rgba(255, 255, 255, 0.8);
+    background: transparent;
+    transition: background .18s ease, color .18s ease;
+    cursor: pointer;
+    border: none;
+}
+
+.titlebar-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+
+.titlebar-btn-close:hover {
+    background: #e53e3e;
+    color: #fff;
+}
+
+/* 主内容区：深色玻璃底（替代过透的 .glass）+ 默认浅色字基线 */
+.content-surface {
+    position: relative;
+    background: rgba(22, 22, 40, 0.55);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: var(--shadow-soft);
+    isolation: isolate;
+    color: rgba(240, 240, 248, 0.92);
+}
+
+/* 联动蒙版：浓度由 --veil 控（React 按壁纸 opacity 注入）压在内容下、玻璃上 */
+.content-surface::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgba(10, 10, 22, var(--veil, 0.18));
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* 侧边栏文字阴影（亮壁纸下靠阴影描边）*/
+.nav-label {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+/* 内容区正文温和文字阴影（任意残留亮斑上都有描边）*/
+.text-shadow-soft,
+.text-shadow-soft :where(p, span, h1, h2, h3, h4, label, a, li) {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* 深色内容区适配：把页面里为浅底设计的深灰文字 / 浅灰按钮底，
+   在 .content-surface 作用域内统一重映射为深色主题适配色。
+   .content-surface .text-gray-X 特异性(0,2,0) 天然高于 Tailwind 单类(0,1,0)，无需 !important，
+   且自动覆盖所有现有页面与未来新页，保留「深灰=更醒目→浅色更亮」的层级。*/
+.content-surface .text-gray-700 {
+    color: rgba(238, 240, 248, 0.95);
+}
+
+.content-surface .text-gray-600 {
+    color: rgba(228, 230, 240, 0.88);
+}
+
+.content-surface .text-gray-500 {
+    color: rgba(206, 210, 224, 0.78);
+}
+
+.content-surface .text-gray-400 {
+    color: rgba(186, 190, 206, 0.66);
+}
+
+.content-surface .bg-gray-200 {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.content-surface .bg-gray-300 {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.content-surface .hover\:bg-gray-200:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.content-surface .hover\:bg-gray-300:hover {
+    background-color: rgba(255, 255, 255, 0.22);
 }

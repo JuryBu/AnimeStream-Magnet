@@ -44,4 +44,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // 外部操作
     openInExternalPlayer: (streamUrl) => ipcRenderer.invoke('OPEN_IN_EXTERNAL_PLAYER', streamUrl),
     showInFolder: (filePath) => ipcRenderer.invoke('SHOW_IN_FOLDER', filePath),
+
+    // === 窗口控制（frame:false 自绘标题栏用）===
+    windowMinimize: () => ipcRenderer.invoke('WINDOW_MINIMIZE'),
+    windowToggleMaximize: () => ipcRenderer.invoke('WINDOW_TOGGLE_MAXIMIZE'),
+    windowClose: () => ipcRenderer.invoke('WINDOW_CLOSE'),
+    windowIsMaximized: () => ipcRenderer.invoke('WINDOW_IS_MAXIMIZED'),
+    // 订阅最大化状态变更；返回取消订阅函数（防 StrictMode 双挂泄漏）
+    onWindowMaximizeState: (cb) => {
+        const handler = (_e, isMax) => cb(isMax)
+        ipcRenderer.on('WINDOW_MAXIMIZE_STATE', handler)
+        return () => ipcRenderer.removeListener('WINDOW_MAXIMIZE_STATE', handler)
+    },
 })

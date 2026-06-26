@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, protocol } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell, protocol, Menu } from 'electron'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import Store from 'electron-store'
@@ -52,7 +52,7 @@ function createWindow() {
         height: 900,
         minWidth: 1200,
         minHeight: 800,
-        frame: true,
+        frame: false,
         transparent: false,
         backgroundColor: '#1a1a2e',
         webPreferences: {
@@ -80,6 +80,13 @@ function createWindow() {
     mainWindow.on('closed', () => {
         mainWindow = null
     })
+
+    // 通知渲染层最大化状态变化（自绘标题栏按钮图标用）
+    const sendMaxState = () => {
+        mainWindow?.webContents.send('WINDOW_MAXIMIZE_STATE', mainWindow.isMaximized())
+    }
+    mainWindow.on('maximize', sendMaxState)
+    mainWindow.on('unmaximize', sendMaxState)
 }
 
 // 初始化 Torrent 管理器和流媒体服务器
@@ -411,6 +418,25 @@ function setupIpcHandlers() {
         shell.showItemInFolder(filePath)
         return true
     })
+
+    // === 窗口控制（frame:false 自绘标题栏用）===
+    ipcMain.handle('WINDOW_MINIMIZE', () => {
+        mainWindow?.minimize()
+        return true
+    })
+    ipcMain.handle('WINDOW_TOGGLE_MAXIMIZE', () => {
+        if (!mainWindow) return false
+        if (mainWindow.isMaximized()) mainWindow.unmaximize()
+        else mainWindow.maximize()
+        return mainWindow.isMaximized()
+    })
+    ipcMain.handle('WINDOW_CLOSE', () => {
+        mainWindow?.close()
+        return true
+    })
+    ipcMain.handle('WINDOW_IS_MAXIMIZED', () => {
+        return mainWindow?.isMaximized() ?? false
+    })
 }
 
 // 添加到历史记录
@@ -432,6 +458,7 @@ function cleanupHistory() {
 
 // 应用启动
 app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null)
     registerFileProtocol()
     await initServices()
     setupIpcHandlers()

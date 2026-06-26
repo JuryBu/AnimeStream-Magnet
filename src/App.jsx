@@ -3,6 +3,8 @@ import { Routes, Route, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import Sidebar from './components/Sidebar'
 import Background from './components/Background'
+import TitleBar from './components/TitleBar'
+import ContentSurface from './components/ContentSurface'
 import ParsePage from './pages/ParsePage'
 import DownloadPage from './pages/DownloadPage'
 import HistoryPage from './pages/HistoryPage'
@@ -43,30 +45,38 @@ function App() {
     return (
         <WallpaperProvider>
             <ParseProvider>
-                <div className="relative w-full h-full">
-                    {/* 背景层 */}
+                <div className="relative w-full h-full flex flex-col">
+                    {/* 背景层（fixed 铺满整窗，含标题栏下方）*/}
                     <Background />
 
-                    {/* 侧边栏 - 独立层级，确保 Tooltip 不被裁剪 */}
-                    <div className="absolute left-0 top-0 h-full z-30">
-                        <Sidebar />
+                    {/* 顶部自绘标题栏 */}
+                    <div className="relative z-50">
+                        <TitleBar />
                     </div>
 
-                    {/* 页面内容区 */}
-                    <div className="relative z-10 h-full pl-20">
-                        <main className="h-full p-6 overflow-auto">
-                            <div className="glass rounded-2xl h-full p-6 overflow-auto">
-                                <AnimatePresence mode="wait">
-                                    <Routes location={location} key={location.pathname}>
-                                        <Route path="/" element={<ParsePage />} />
-                                        <Route path="/downloads" element={<DownloadPage />} />
-                                        <Route path="/history" element={<HistoryPage />} />
-                                        <Route path="/storage" element={<StoragePage />} />
-                                        <Route path="/settings" element={<SettingsPage />} />
-                                    </Routes>
-                                </AnimatePresence>
-                            </div>
-                        </main>
+                    {/* 标题栏下方：侧边栏 + 内容（min-h-0 防 flex 滚动塌陷）*/}
+                    <div className="relative flex-1 min-h-0">
+                        {/* 侧边栏 - 独立层级，确保 Tooltip 不被裁剪 */}
+                        <div className="absolute left-0 top-0 h-full z-30">
+                            <Sidebar />
+                        </div>
+
+                        {/* 页面内容区 */}
+                        <div className="relative z-10 h-full pl-20">
+                            <main className="h-full p-6 overflow-auto">
+                                <ContentSurface>
+                                    <AnimatePresence mode="wait">
+                                        <Routes location={location} key={location.pathname}>
+                                            <Route path="/" element={<ParsePage />} />
+                                            <Route path="/downloads" element={<DownloadPage />} />
+                                            <Route path="/history" element={<HistoryPage />} />
+                                            <Route path="/storage" element={<StoragePage />} />
+                                            <Route path="/settings" element={<SettingsPage />} />
+                                        </Routes>
+                                    </AnimatePresence>
+                                </ContentSurface>
+                            </main>
+                        </div>
                     </div>
                 </div>
             </ParseProvider>

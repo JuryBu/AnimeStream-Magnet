@@ -65,12 +65,16 @@
 - 目标：多磁链并发解析（高速且稳定）、卡住的能真中止
 - 依据：`Plan_1_stage3_并发与取消.md`
 - 执行清单：
-  - [ ] 把 mock 的 `pendingMagnets` 机制移植进 `torrentManager`（维护解析中 map）
-  - [ ] preload + main 补 `GET_PENDING / CANCEL_PENDING / CANCEL_ALL_PENDING` IPC
-  - [ ] `useParse.jsx`：串行 for-await 改**受控并发**（带上限，如 3-5，兼顾稳定）
-  - [ ] 验证 ParsePage 取消单个/全部按钮在桌面端真正中止后端
-- 验收：同时贴多条磁链能并发解析且互不堵塞；点取消后端真停
-- 证据/产物：改动清单、并发解析截图/日志
+  - [x] `pendingMagnets` 机制 + IPC（Stage 1 已建，Stage 3 精修）：addMagnet 加去重 + 统一 `finish()` 收尾（修双 timer 取消空转）+ `CANCELLED` 哨兵；getPendingMagnets 补 `elapsed`/回填 name
+  - [x] preload + main 的 GET_PENDING_MAGNETS/CANCEL_PENDING/CANCEL_ALL_PENDING IPC（Stage 1 已通）
+  - [x] `useParse.jsx`：串行 for-await 改 **worker 池受控并发**（上限 4）；加 `cancelledRef` 让取消对未开始队列项也生效；CANCELLED 静默不弹错
+  - [x] 验证 ParsePage 取消单个/全部按钮桌面端真生效
+- 验收（**Electron 实机** desktop_launch+CDP）：
+  - [x] 并发：4 个磁链同时进 pending 台账（池上限4）✓
+  - [x] pending 面板「正在后台解析 N 个」+ getPendingMagnets 返回 elapsed ✓
+  - [x] 全部中止：台账 4→0、面板消失、**无 CANCELLED 误报红条** ✓
+  - [x] 死种 → 「找不到做种者」人话提示、不出空卡片 ✓
+- 证据/产物：commit（见下）；实机截图（pending面板 / 中止后干净空状态）
 
 ---
 

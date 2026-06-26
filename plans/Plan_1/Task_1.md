@@ -1,0 +1,144 @@
+# Task_1 · AnimeStream-Magnet 执行清单
+
+> 对应 [Plan_1.md](Plan_1.md)。每个 Stage 完成后自主核验（顶级挑剔视角），通过再勾。
+> 发现「之后 Stage 可改进」记到文末「待复核/小本本」；发现「之前 Stage 可改进」直接回头改。
+> 验证统一用 web-fetcher 调 Electron（`npm run dev` 起 5173 + electron）。
+
+---
+
+## Stage 0：接手准备（已完成）
+
+- 目标：摸清现状、复原意图、去敏感、建 git 与 Plan
+- 执行清单：
+  - [x] 全子系统逆向测绘 + 磁链失败根因诊断（workflow）
+  - [x] 去敏感深度审核（workflow）；成人磁链换 Sintel
+  - [x] `.gitignore` + 本地 git init + baseline commit `62988a7`@master + 切 `dev` 分支
+  - [x] 关键背景写入 memory-store（5 条）
+  - [x] 建 plans/ 体系（index + Plan_1 总纲 + Task + 各 Stage 细化）
+- 证据：commit 62988a7；memory workspace 已建
+
+---
+
+## Stage 1：磁链解析可靠性内核（后端）
+
+- 目标：把 Electron 生产路径解析成功率拉到可日常用；根治参数漂移
+- 依据：`Plan_1_stage1_解析可靠性.md`、根因表 #1/#2/#3/#4
+- 执行清单：
+  - [ ] 新建 `electron/torrentConfig.mjs`：共享公共 tracker 列表（udp 为主 + 少量新鲜源）、WebTorrent 选项 `{dht:true,utp:false}`、超时策略常量
+  - [ ] `torrentManager.mjs`：`new WebTorrent(WT_OPTIONS)` + `client.add(uri,{announce:TRACKERS,...})`
+  - [ ] `mockApi.mjs` 改为 import 同一份 `torrentConfig`（消除两套漂移）
+  - [ ] 解析超时改分级：metadata 阶段延长 + 区分「无 peer」/「连接慢」给不同文案
+  - [ ] 修 `useParse.jsx:49` 空卡片 bug：`if(result && result.success)`，软失败弹错误条
+  - [ ] 解析细日志：metadata/ready 耗时、超时时 numPeers/discovery 状态
+- 验收：用 Sintel + 主人手里真实冷门磁链对照测试，记录解析耗时/成功率；空卡片不再出现
+- 证据/产物：改动文件清单、对照测试输出、web-fetcher 截图
+
+---
+
+## Stage 2：主题一致性与可读性（前端）
+
+- 目标：界面顺眼、任何壁纸下都看得清、切页流畅
+- 依据：`Plan_1_stage2_主题可读性.md`、用户实机截图反馈
+- 执行清单：
+  - [ ] `main.mjs`：`frame:false` + `Menu.setApplicationMenu(null)`（DevTools 留快捷键）
+  - [ ] 新建 `src/components/TitleBar.jsx`：玻璃质感标题栏（图标+标题 + 最小化/最大化/关闭），`-webkit-app-region: drag` + 按钮区 no-drag
+  - [ ] preload + main 补窗口控制 IPC（minimize/maximize/close）
+  - [ ] `Sidebar.jsx`：加深 `glass-dark` 底 + 未选中文字换高对比色 + 文字阴影（替换 `text-gray-600`）
+  - [ ] `App.jsx` 内容区 `.glass`：加受壁纸透明度联动的暗色蒙版 + 文字阴影，根治「浅壁纸文字被吞」
+  - [ ] 流畅度：评估每秒全量轮询重渲染、多层 backdrop-filter、切页重挂，做掉能优化的
+- 验收：web-fetcher 截图对比浅/深两种壁纸下标题栏、侧边栏、内容区均清晰；切页不卡顿
+- 证据/产物：改动清单、前后对比截图
+
+---
+
+## Stage 3：并发解析 + 真·可中止（后端）
+
+- 目标：多磁链并发解析（高速且稳定）、卡住的能真中止
+- 依据：`Plan_1_stage3_并发与取消.md`
+- 执行清单：
+  - [ ] 把 mock 的 `pendingMagnets` 机制移植进 `torrentManager`（维护解析中 map）
+  - [ ] preload + main 补 `GET_PENDING / CANCEL_PENDING / CANCEL_ALL_PENDING` IPC
+  - [ ] `useParse.jsx`：串行 for-await 改**受控并发**（带上限，如 3-5，兼顾稳定）
+  - [ ] 验证 ParsePage 取消单个/全部按钮在桌面端真正中止后端
+- 验收：同时贴多条磁链能并发解析且互不堵塞；点取消后端真停
+- 证据/产物：改动清单、并发解析截图/日志
+
+---
+
+## Stage 4：临时下载 / 永久保存 打通（全栈）
+
+- 目标：三合一的「存」真正可用，临时(缓存)/永久(下载目录)二分
+- 依据：`Plan_1_stage4_保存.md`
+- 执行清单：
+  - [ ] 实测 WebTorrent v2 在 Electron 下真实落盘路径，校准 `saveFile` srcPath（不靠猜）
+  - [ ] FileList 每个文件挂「临时下载 / 永久保存」按钮 + 进行中/成功/失败反馈
+  - [ ] 评估 `skipVerify:true` 是否致保存文件分片未校验，决定保存前是否强制校验
+  - [ ] 测单文件 + 多文件种子两种保存场景
+- 验收：能把看中的文件成功存到下载目录，临时/永久语义清晰
+- 证据/产物：改动清单、保存成功的文件路径截图
+
+---
+
+## Stage 5：边下边播就绪探测（后端）
+
+- 目标：减少「点播放转圈最后失败」，缓冲 vs 失败可区分
+- 依据：`Plan_1_stage5_流媒体.md`
+- 执行清单：
+  - [ ] `streamServer` 开流前加轻量就绪/有数据探测，避免无数据也返回 206
+  - [ ] stream 出错给明确状态码（500/503），404 返回结构化信息
+  - [ ] 处理 MP4 后缀 Range（`bytes=-N`），修拖片尾 moov 卡顿
+  - [ ] VideoPlayer 区分「正在缓冲」与「真失败」给不同 UI
+  - [ ] 已下完文件考虑磁盘直读省带宽（借鉴 mock 双路）
+- 验收：弱种子播放有明确缓冲反馈而非干转圈；MP4 拖进度条正常
+- 证据/产物：改动清单、播放截图
+
+---
+
+## Stage 6：主题自适应开关 + 种子健康度（前端）
+
+- 目标：主题可选跟随壁纸；解析结果显示种子健康度帮判断
+- 依据：`Plan_1_stage6_主题自适应.md`
+- 执行清单：
+  - [ ] 设置加开关：固定深色玻璃（默认）/ 跟随壁纸主色调
+  - [ ] 实现壁纸主色采样（canvas 取色，轻量不引库），驱动标题栏/侧边栏配色
+  - [ ] 解析结果/文件列表显示种子健康度（peers/seeders/可播性提示）
+- 验收：开关切换即时生效；健康度数据真实
+- 证据/产物：改动清单、两种主题截图
+
+---
+
+## Stage 7：功能增强（增强）
+
+- 目标：补做高价值自用功能
+- 依据：`Plan_1_stage7_增强.md`
+- 执行清单：
+  - [ ] 历史「一键重解析」
+  - [ ] 收藏夹（收藏磁链/种子，持久化 electron-store）
+  - [ ] 下载队列管理（排序/优先级/批量操作）
+- 验收：各功能端到端可用并持久化
+- 证据/产物：改动清单、功能截图
+
+---
+
+## Stage 8：收尾 + 生产打包 + push
+
+- 目标：从「dev 能跑」到「双击 exe 就能日常用」并推上 GitHub
+- 依据：`Plan_1_stage8_收尾.md`
+- 执行清单：
+  - [ ] 字体本地化（Nunito / M PLUS Rounded 1c 本地 @font-face，离线/打包不回退）
+  - [ ] 清理死代码（showInFolder 重复定义、downloadingStatus 等）+ 设计令牌收敛
+  - [ ] `npm run build` 生成 dist，验证生产 loadFile；`electron-builder` 打 Windows 安装包
+  - [ ] 端到端回归：解析→预览→保存→历史→壁纸 全流程在打包 exe 上走通
+  - [ ] 加 remote + push（push 前线上抽查 `9e6675`/邮箱/大文件）
+- 验收：安装包可双击运行，全流程通；GitHub 仓库干净
+- 证据/产物：安装包路径、push 后仓库链接
+
+---
+
+## 待复核 / 小本本
+
+- [ ] `saveFile` 路径在多文件种子下的真实行为待 Stage 4 实测确认（别照搬 mock 的 4 候选路径试探，要收敛成确定逻辑）
+- [ ] `skipVerify` true/false 对边下边播与保存的影响，Stage 1/4 一并定论
+- [ ] `client.get` 去重命中分支未 `registerTorrent`，可能「种子在但播放 404」（torrentManager.mjs:55-60），Stage 1 或 5 顺手加幂等注册
+- [ ] CORS `*` + stream 端点无鉴权：本机服务问题不大，但若未来考虑可加 token
+- [ ] mock 与 Electron 收敛后，评估 mock 是否长期保留（当前留作调试）

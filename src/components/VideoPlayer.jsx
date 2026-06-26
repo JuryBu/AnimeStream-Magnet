@@ -7,14 +7,17 @@ import { HiOutlineExternalLink, HiOutlineX, HiOutlineExclamation } from 'react-i
 // 不支持直接播放的格式
 const UNSUPPORTED_FORMATS = ['.mkv', '.avi', '.wmv', '.flv', '.rmvb', '.rm']
 const HEVC_WARNING_FORMATS = ['.mkv', '.mp4']  // 可能包含 H.265
+const MAX_RETRY = 6
+const RETRY_INTERVAL = 4000
 
 function VideoPlayer({ file, streamUrl, onClose }) {
     const playerRef = useRef(null)
     const [showWarning, setShowWarning] = useState(false)
-    const [hasError, setHasError] = useState(false)
     const [errorMessage, setErrorMessage] = useState('')
-    const [isLoading, setIsLoading] = useState(true)
-    const loadTimeoutRef = useRef(null)
+    // 播放状态机：probing(探测中) | buffering(缓冲中,自动重试) | ready(可播) | failed(真失败)
+    const [playerState, setPlayerState] = useState('probing')
+    const [retryCount, setRetryCount] = useState(0)
+    const retryRef = useRef(0)
 
     const fileExtension = file?.name?.toLowerCase().slice(file.name.lastIndexOf('.')) || ''
     const isUnsupported = UNSUPPORTED_FORMATS.includes(fileExtension)
@@ -57,63 +60,63 @@ function VideoPlayer({ file, streamUrl, onClose }) {
         }
     }
 
-    // 处理视频错误
-    const handleError = (e) => {
-        console.error('视频播放错误:', e)
-        setIsLoading(false)
-        setHasError(true)
-        setShowWarning(true)
-
-        // 尝试获取更详细的错误信息
-        const video = playerRef.current?.plyr?.media
-        if (video?.error) {
-            switch (video.error.code) {
-                case video.error.MEDIA_ERR_NETWORK:
-                    setErrorMessage('网络错误：无法加载视频流。可能是文件尚未下载或网络问题。')
-                    break
-                case video.error.MEDIA_ERR_DECODE:
-                    setErrorMessage('解码错误：视频格式不支持（可能是 H.265/HEVC）')
-                    break
-                case video.error.MEDIA_ERR_SRC_NOT_SUPPORTED:
-                    setErrorMessage('不支持的格式：请使用外部播放器')
-                    break
-                default:
-                    setErrorMessage('视频加载失败，请使用外部播放器')
-            }
-        } else {
-            setErrorMessage('视频加载失败，可能是文件尚未下载或格式不支持')
-        }
-    }
-
-    // 视频加载成功
-    const handleCanPlay = () => {
-        setIsLoading(false)
-        if (loadTimeoutRef.current) {
-            clearTimeout(loadTimeoutRef.current)
-        }
-    }
-
+    // 后端就绪探测 + 503 自动重试（替代旧的 15 秒死等：按后端状态码区分「缓冲中」vs「真失败」）
     useEffect(() => {
         if (isUnsupported) {
+            setPlayerState('failed')
             setShowWarning(true)
+            setErrorMessage('该视频格式不支持浏览器播放')
+            return
         }
-
-        // 设置加载超时检测（15秒）
-        loadTimeoutRef.current = setTimeout(() => {
-            if (isLoading && !hasError) {
-                setIsLoading(false)
-                setHasError(true)
-                setShowWarning(true)
-                setErrorMessage('加载超时：视频文件可能还没有下载数据。请等待下载开始后重试。')
-            }
-        }, 15000)
-
-        return () => {
-            if (loadTimeoutRef.current) {
-                clearTimeout(loadTimeoutRef.current)
+        let cancelled = false
+        let timer = null
+        const probe = async () => {
+            try {
+                const res = await fetch(streamUrl, { headers: { Range: 'bytes=0-1' } })
+                if (cancelled) return
+                if (res.status === 206 || res.status === 200) {
+                    setPlayerState('ready')   // 有数据，交给 Plyr
+                } else if (res.status === 503 && retryRef.current < MAX_RETRY) {
+                    retryRef.current += 1
+                    setRetryCount(retryRef.current)
+                    setPlayerState('buffering')   // 缓冲中，定时重试
+                    timer = setTimeout(probe, RETRY_INTERVAL)
+                } else {
+                    const data = await res.json().catch(() => ({}))
+                    setErrorMessage(data.error || '视频暂时无法播放，请用外部播放器')
+                    setShowWarning(true)
+                    setPlayerState('failed')
+                }
+            } catch (e) {
+                if (!cancelled) {
+                    setErrorMessage('无法连接流媒体服务')
+                    setShowWarning(true)
+                    setPlayerState('failed')
+                }
             }
         }
-    }, [isUnsupported])
+        probe()
+        return () => { cancelled = true; if (timer) clearTimeout(timer) }
+    }, [streamUrl, isUnsupported])
+
+    // 视频真正可播
+    const handleCanPlay = () => setPlayerState('ready')
+
+    // <video> 报错：缓冲态下报的网络错是预期的(忽略)；ready 态下才算真失败
+    const handleError = () => {
+        if (playerState !== 'ready') return
+        setPlayerState('failed')
+        setShowWarning(true)
+        const video = playerRef.current?.plyr?.media
+        if (video?.error?.code === video?.error?.MEDIA_ERR_DECODE) {
+            setErrorMessage('解码错误：视频格式不支持（可能是 H.265/HEVC），请用外部播放器')
+        } else {
+            setErrorMessage('视频加载失败，请使用外部播放器')
+        }
+    }
+
+    const buffering = playerState === 'probing' || playerState === 'buffering'
+    const failed = playerState === 'failed'
 
     return (
         <motion.div
@@ -148,29 +151,34 @@ function VideoPlayer({ file, streamUrl, onClose }) {
 
                 {/* 视频播放器 */}
                 <div className="rounded-2xl overflow-hidden shadow-2xl bg-black relative">
-                    {/* 加载指示器 */}
-                    {isLoading && !hasError && !isUnsupported && (
+                    {/* 缓冲指示器 */}
+                    {buffering && !isUnsupported && (
                         <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/50">
                             <div className="text-center">
                                 <div className="animate-spin w-12 h-12 border-4 border-purple-500 border-t-transparent rounded-full mx-auto mb-4"></div>
-                                <p className="text-white">正在加载视频...</p>
-                                <p className="text-gray-400 text-sm mt-1">等待数据下载中</p>
+                                <p className="text-white">{playerState === 'probing' ? '正在连接...' : '正在连接 Peer，缓冲中…'}</p>
+                                {retryCount > 0 && <p className="text-gray-400 text-sm mt-1">第 {retryCount} 次重试</p>}
                             </div>
                         </div>
                     )}
 
-                    {!isUnsupported && !hasError ? (
-                        <Plyr
-                            ref={playerRef}
-                            source={videoSources}
-                            options={plyrOptions}
-                            onError={handleError}
-                            onCanPlay={handleCanPlay}
-                        />
+                    {!failed && !isUnsupported ? (
+                        playerState === 'ready' ? (
+                            <Plyr
+                                ref={playerRef}
+                                source={videoSources}
+                                options={plyrOptions}
+                                onError={handleError}
+                                onCanPlay={handleCanPlay}
+                            />
+                        ) : (
+                            // 缓冲占位（缓冲指示器盖在上面），Plyr 仅在 ready 才挂载，避免它先拿到 503
+                            <div className="aspect-video bg-gray-900" />
+                        )
                     ) : (
                         <div className="aspect-video flex items-center justify-center bg-gray-900">
                             <div className="text-center p-8 max-w-md">
-                                <div className="text-6xl mb-4">{hasError ? '⚠️' : '🎬'}</div>
+                                <div className="text-6xl mb-4">⚠️</div>
                                 <p className="text-white text-lg mb-2">
                                     {errorMessage || '该格式可能不支持浏览器播放'}
                                 </p>
@@ -193,8 +201,8 @@ function VideoPlayer({ file, streamUrl, onClose }) {
                                 <HiOutlineExclamation className="w-6 h-6 text-yellow-400 flex-shrink-0 mt-0.5" />
                                 <div className="flex-1">
                                     <p className="text-yellow-200 font-medium">
-                                        {isUnsupported || hasError
-                                            ? '该视频格式不支持浏览器播放'
+                                        {isUnsupported || failed
+                                            ? '该视频无法在浏览器播放'
                                             : '如果视频无法正常播放（如 H.265/HEVC 编码）'}
                                     </p>
                                     <p className="text-yellow-200/70 text-sm mt-1">

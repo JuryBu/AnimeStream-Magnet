@@ -101,13 +101,17 @@
 - 目标：减少「点播放转圈最后失败」，缓冲 vs 失败可区分
 - 依据：`Plan_1_stage5_流媒体.md`
 - 执行清单：
-  - [ ] `streamServer` 开流前加轻量就绪/有数据探测，避免无数据也返回 206
-  - [ ] stream 出错给明确状态码（500/503），404 返回结构化信息
-  - [ ] 处理 MP4 后缀 Range（`bytes=-N`），修拖片尾 moov 卡顿
-  - [ ] VideoPlayer 区分「正在缓冲」与「真失败」给不同 UI
-  - [ ] 已下完文件考虑磁盘直读省带宽（借鉴 mock 双路）
-- 验收：弱种子播放有明确缓冲反馈而非干转圈；MP4 拖进度条正常
-- 证据/产物：改动清单、播放截图
+  - [x] `streamServer` 重写：`probeStreamReady`（窗口内 readable 才放行，超时回503，复用已就绪流）杜绝空206
+  - [x] `sendError` 结构化错误（404/503/500 带 code）；handleRequest 改 async + try/catch + req.close 释放流
+  - [x] `parseRange` 修 MP4 后缀 Range `bytes=-N`（旧版 NaN）
+  - [x] VideoPlayer 改状态机（probing/buffering/ready/failed）+ 探测fetch + 503自动重试（替代15秒死等）
+  - [x] 磁盘直读：复用 Stage4 的 torrentPaths（单条确定路径，比 mock 4候选更准）；torrentConfig 加 CACHE_DIR/STREAM_PROBE_MS 共享常量
+  - [x] mock 同步修两个假成功坑（waitForReady「有peer就放行」→false；streamReady 3s `resolve(true)`→8s `resolve(false)`）
+- 验收（**Electron 实机 curl + 截图** + 单测）：
+  - [x] parseRange 单测：bytes=-50000→{950000,999999}（MP4尾修复）、非法→null 全对
+  - [x] curl streamServer：磁盘直读 206 Content-Range `0-99/1652`；后缀 `bytes=-50`→`1602-1651/1652`；死种→`{code:TORRENT_NOT_FOUND}` 结构化404
+  - [x] VideoPlayer 实机：点 Sintel.mp4 播放→探测206→ready 态 Plyr 完整渲染（状态机正常）
+- 证据/产物：commit（见下）；curl 输出 + 播放器截图
 
 ---
 

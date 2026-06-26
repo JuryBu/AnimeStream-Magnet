@@ -3,6 +3,18 @@
 // 改这里，两边同步生效，根除参数漂移。
 // 纯 ESM、无 Electron API 依赖，普通 Node（mock）也能 import。
 
+import path from 'path'
+import os from 'os'
+
+// 缓存目录（解析/边下边播的临时落盘位置），Electron 与 mock 一致
+export const CACHE_DIR = path.join(os.tmpdir(), 'AnimeStream-Cache')
+
+// 流媒体就绪探测窗口（ms）：窗口内拿到真实可读数据才放行，否则回 503（绝不放行空 206）
+export const STREAM_PROBE_MS = 8000
+// 前端缓冲重试：最多次数 + 间隔（ms）
+export const STREAM_RETRY_MAX = 6
+export const STREAM_RETRY_INTERVAL = 4000
+
 // ─────────────────────────────────────────────
 // Tracker 列表
 // ⚠️ Node 端（Electron 主进程 / mock Express）只有 UDP/HTTP tracker 真正生效。

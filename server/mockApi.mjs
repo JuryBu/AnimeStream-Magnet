@@ -818,11 +818,11 @@ app.get('/stream/:torrentId/:fileIndex', async (req, res) => {
                 }
             }, 500)
 
-            // 10秒超时
+            // 10秒超时：超时一律判未就绪（有 peer ≠ 有该文件数据，绝不假成功放行）
             const timeout = setTimeout(() => {
                 cleanup()
                 console.log(`⚠️ 等待超时，Peers: ${torrent.numPeers}`)
-                resolve(torrent.numPeers > 0) // 如果有 peers，继续尝试
+                resolve(false)
             }, 10000)
         })
     }
@@ -887,11 +887,11 @@ app.get('/stream/:torrentId/:fileIndex', async (req, res) => {
                 }
                 stream.once('error', onError)
                 stream.once('readable', onReadable)
-                // 超时 3 秒
+                // 就绪探测窗口 8 秒：超时判未就绪 → 回 503（与 Electron 对齐，绝不假成功）
                 const timeout = setTimeout(() => {
                     cleanup()
-                    resolve(true) // 超时也尝试继续
-                }, 3000)
+                    resolve(false)
+                }, 8000)
             })
 
             if (!streamReady) {
@@ -954,8 +954,8 @@ app.get('/stream/:torrentId/:fileIndex', async (req, res) => {
                 stream.once('readable', onReadable)
                 const timeout = setTimeout(() => {
                     cleanup()
-                    resolve(true)
-                }, 3000)
+                    resolve(false)
+                }, 8000)
             })
 
             if (!streamReady) {

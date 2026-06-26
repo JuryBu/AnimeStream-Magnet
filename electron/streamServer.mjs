@@ -1,5 +1,74 @@
 import http from 'http'
+import path from 'path'
+import fs from 'fs'
 import mime from 'mime-types'
+import { CACHE_DIR, STREAM_PROBE_MS } from './torrentConfig.mjs'
+import { resolveCacheFilePath, isCacheFileComplete } from './torrentPaths.mjs'
+
+// 解析 Range 头：支持 bytes=S-E / bytes=S- / bytes=-N（后缀，MP4 尾部 moov 索引常用）。
+// 返回 {start,end} 或 null（非法 → 调用方回 416）。修复旧版 bytes=-N → NaN 导致 MP4 拖片尾卡死。
+function parseRange(rangeHeader, fileSize) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec((rangeHeader || '').trim())
+    if (!m) return null
+    const [, startStr, endStr] = m
+    let start, end
+    if (startStr === '' && endStr === '') {
+        return null
+    } else if (startStr === '') {
+        // 后缀写法 bytes=-N：请求最后 N 字节
+        const n = parseInt(endStr, 10)
+        if (Number.isNaN(n) || n <= 0) return null
+        start = Math.max(0, fileSize - n)
+        end = fileSize - 1
+    } else {
+        start = parseInt(startStr, 10)
+        end = endStr === '' ? fileSize - 1 : parseInt(endStr, 10)
+        if (Number.isNaN(start) || Number.isNaN(end)) return null
+    }
+    if (start < 0 || start >= fileSize || start > end) return null
+    if (end >= fileSize) end = fileSize - 1
+    return { start, end }
+}
+
+// 流级就绪探测：probeMs 内 readable 触发才算就绪，超时一律未就绪（绝不放行空 206）。
+// 返回 {ok:true, stream}（复用已就绪流，避免二次建流丢掉首块缓冲） / {ok:false, code, reason}。
+function probeStreamReady(file, range, probeMs = STREAM_PROBE_MS) {
+    return new Promise((resolve) => {
+        let stream
+        try {
+            stream = range
+                ? file.createReadStream({ start: range.start, end: range.end })
+                : file.createReadStream()
+        } catch (err) {
+            resolve({ ok: false, code: 503, reason: err.message })
+            return
+        }
+        let settled = false
+        const finish = (result) => {
+            if (settled) return
+            settled = true
+            clearTimeout(timer)
+            stream.removeListener('readable', onReadable)
+            stream.removeListener('error', onError)
+            resolve(result)
+        }
+        const onReadable = () => finish({ ok: true, stream })
+        const onError = (err) => { try { stream.destroy() } catch { } finish({ ok: false, code: 503, reason: err.message }) }
+        stream.once('readable', onReadable)
+        stream.once('error', onError)
+        const timer = setTimeout(() => {
+            try { stream.destroy() } catch { }
+            finish({ ok: false, code: 503, reason: 'buffering-timeout' })
+        }, probeMs)
+    })
+}
+
+// 结构化错误：未发响应头时回 JSON {error, code, ...}，已发头则只能截断
+function sendError(res, code, errCode, message, extra = {}) {
+    if (res.headersSent) { if (!res.writableEnded) res.end(); return }
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' })
+    res.end(JSON.stringify({ error: message, code: errCode, ...extra }))
+}
 
 class StreamServer {
     constructor(port = 9999) {
@@ -58,7 +127,7 @@ class StreamServer {
     }
 
     // 处理请求
-    handleRequest(req, res) {
+    async handleRequest(req, res) {
         // CORS 头
         res.setHeader('Access-Control-Allow-Origin', '*')
         res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
@@ -71,96 +140,111 @@ class StreamServer {
             return
         }
 
-        // 解析 URL: /stream/{infoHash}/{fileIndex}
-        const urlMatch = req.url.match(/^\/stream\/([a-fA-F0-9]+)\/(\d+)$/)
-        if (!urlMatch) {
-            res.writeHead(404, { 'Content-Type': 'text/plain' })
-            res.end('Not Found')
-            return
-        }
+        try {
+            // 解析 URL: /stream/{infoHash}/{fileIndex}
+            const urlMatch = req.url.match(/^\/stream\/([a-fA-F0-9]+)\/(\d+)$/)
+            if (!urlMatch) return sendError(res, 404, 'BAD_URL', '无效的流地址')
 
-        const [, infoHash, fileIndexStr] = urlMatch
-        const fileIndex = parseInt(fileIndexStr, 10)
+            const [, infoHash, fileIndexStr] = urlMatch
+            const fileIndex = parseInt(fileIndexStr, 10)
 
-        const torrent = this.torrents.get(infoHash)
-        if (!torrent) {
-            res.writeHead(404, { 'Content-Type': 'text/plain' })
-            res.end('Torrent not found')
-            return
-        }
+            const torrent = this.torrents.get(infoHash)
+            if (!torrent) return sendError(res, 404, 'TORRENT_NOT_FOUND', '种子不存在或已被移除')
 
-        const file = torrent.files[fileIndex]
-        if (!file) {
-            res.writeHead(404, { 'Content-Type': 'text/plain' })
-            res.end('File not found')
-            return
-        }
+            const file = torrent.files[fileIndex]
+            if (!file) return sendError(res, 404, 'FILE_NOT_FOUND', '文件不存在')
 
-        // 🔑 关键：播放前选择文件，触发下载
-        // 这是解决 "卡住无法播放" 问题的关键
-        file.select()
-        console.log(`▶️ 开始流式播放: ${file.name}`)
+            // 🔑 播放前选择文件，触发下载（解决「卡住无法播放」）
+            file.select()
+            console.log(`▶️ 开始流式播放: ${file.name}`)
 
-        // 更新状态为 streaming
-        const metadata = this.torrentsMetadata.get(infoHash)
-        if (metadata && metadata.status === 'parsed') {
-            metadata.status = 'streaming'
-            metadata.downloadingFiles.add(fileIndex)
-            // 触发状态变化回调
-            if (this.onStatusChange) {
-                this.onStatusChange(infoHash, 'streaming', fileIndex)
+            // 更新状态为 streaming
+            const metadata = this.torrentsMetadata.get(infoHash)
+            if (metadata && metadata.status === 'parsed') {
+                metadata.status = 'streaming'
+                metadata.downloadingFiles.add(fileIndex)
+                if (this.onStatusChange) this.onStatusChange(infoHash, 'streaming', fileIndex)
             }
-        }
 
-        const fileSize = file.length
-        const mimeType = mime.lookup(file.name) || 'application/octet-stream'
+            const fileSize = file.length
+            const mimeType = mime.lookup(file.name) || 'application/octet-stream'
 
-        // 处理 Range 请求 (边下边播的关键)
-        const range = req.headers.range
-        if (range) {
-            const parts = range.replace(/bytes=/, '').split('-')
-            const start = parseInt(parts[0], 10)
-            const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1
-
-            if (start >= fileSize || end >= fileSize) {
-                res.writeHead(416, {
-                    'Content-Range': `bytes */${fileSize}`,
-                })
+            // 解析 Range（含 bytes=-N 后缀修复）
+            const range = req.headers.range ? parseRange(req.headers.range, fileSize) : null
+            if (req.headers.range && !range) {
+                res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` })
                 res.end()
                 return
             }
 
-            const chunkSize = end - start + 1
+            // 磁盘直读：已完整落盘 → fs 直接读，省带宽、零延迟、可离线重看（复用 Stage 4 路径逻辑）
+            if (isCacheFileComplete(CACHE_DIR, file)) {
+                const diskPath = resolveCacheFilePath(CACHE_DIR, file)
+                console.log(`📁 磁盘直读: ${diskPath}`)
+                this.serveFromDisk(req, res, diskPath, fileSize, mimeType, range)
+                return
+            }
 
-            res.writeHead(206, {
-                'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-                'Accept-Ranges': 'bytes',
-                'Content-Length': chunkSize,
-                'Content-Type': mimeType,
-            })
+            // 否则走 WebTorrent 引擎流 + 就绪探测（杜绝空 206）
+            const probe = await probeStreamReady(file, range)
+            if (!probe.ok) {
+                return sendError(res, probe.code || 503, 'STREAM_NOT_READY', '视频数据正在缓冲，请稍候重试', { numPeers: torrent.numPeers })
+            }
 
-            const stream = file.createReadStream({ start, end })
-            stream.pipe(res)
-
+            const stream = probe.stream
+            if (range) {
+                res.writeHead(206, {
+                    'Content-Range': `bytes ${range.start}-${range.end}/${fileSize}`,
+                    'Accept-Ranges': 'bytes',
+                    'Content-Length': range.end - range.start + 1,
+                    'Content-Type': mimeType,
+                })
+            } else {
+                res.writeHead(200, {
+                    'Content-Length': fileSize,
+                    'Content-Type': mimeType,
+                    'Accept-Ranges': 'bytes',
+                })
+            }
             stream.on('error', (err) => {
-                console.error('Stream error:', err)
-                res.end()
+                console.error('Stream error:', err.message)
+                if (!res.writableEnded) res.end()
             })
-        } else {
-            // 无 Range 请求，返回整个文件
-            res.writeHead(200, {
-                'Content-Length': fileSize,
-                'Content-Type': mimeType,
-                'Accept-Ranges': 'bytes',
-            })
-
-            const stream = file.createReadStream()
+            req.on('close', () => { try { stream.destroy() } catch { } })
             stream.pipe(res)
+        } catch (err) {
+            console.error('handleRequest error:', err.message)
+            sendError(res, 500, 'INTERNAL', err.message)
+        }
+    }
 
-            stream.on('error', (err) => {
-                console.error('Stream error:', err)
-                res.end()
-            })
+    // 磁盘直读（已完整落盘的文件，本地文件一定 readable，无需就绪探测）
+    serveFromDisk(req, res, diskPath, fileSize, mimeType, range) {
+        try {
+            if (range) {
+                res.writeHead(206, {
+                    'Content-Range': `bytes ${range.start}-${range.end}/${fileSize}`,
+                    'Accept-Ranges': 'bytes',
+                    'Content-Length': range.end - range.start + 1,
+                    'Content-Type': mimeType,
+                })
+                const s = fs.createReadStream(diskPath, { start: range.start, end: range.end })
+                s.on('error', (err) => { console.error('Disk stream error:', err.message); if (!res.writableEnded) res.end() })
+                req.on('close', () => { try { s.destroy() } catch { } })
+                s.pipe(res)
+            } else {
+                res.writeHead(200, {
+                    'Content-Length': fileSize,
+                    'Content-Type': mimeType,
+                    'Accept-Ranges': 'bytes',
+                })
+                const s = fs.createReadStream(diskPath)
+                s.on('error', (err) => { console.error('Disk stream error:', err.message); if (!res.writableEnded) res.end() })
+                req.on('close', () => { try { s.destroy() } catch { } })
+                s.pipe(res)
+            }
+        } catch (err) {
+            sendError(res, 500, 'INTERNAL', err.message)
         }
     }
 }

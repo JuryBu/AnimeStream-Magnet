@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url'
 import fs from 'fs'
 import os from 'os'
 import mime from 'mime-types'
+import { WT_OPTIONS, ADD_OPTIONS, TIMEOUTS, classifyTimeout } from '../electron/torrentConfig.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -45,14 +46,8 @@ const store = {
     maxHistoryItems: 100,
 }
 
-// WebTorrent 客户端 - 使用缓存目录
-// WebTorrent 客户端 - 使用缓存目录
-// 紧急修复：禁用 uTP 以防止 Windows 环境崩溃
-const client = new WebTorrent({
-    utp: false,
-    dht: true,
-    tracker: true
-})
+// WebTorrent 客户端 - 选项来自共享配置（utp:false 防 Windows 崩溃 + dht）
+const client = new WebTorrent(WT_OPTIONS)
 const torrents = new Map()
 // 跟踪正在解析中的磁力链接 { magnetUri: { torrent, timeoutId, reject } }
 const pendingMagnets = new Map()
@@ -139,38 +134,22 @@ app.post('/api/magnet', async (req, res) => {
             })
         }
 
-        console.log(`📥 开始解析磁力链接: ${magnetUri.substring(0, 60)}...`)
-
-        // 公共 Tracker 列表，提高连接成功率
-        const publicTrackers = [
-            'wss://tracker.openwebtorrent.com',
-            'wss://tracker.btorrent.xyz',
-            'wss://tracker.fastcast.nz',
-            'udp://tracker.opentrackr.org:1337/announce',
-            'udp://open.stealth.si:80/announce',
-            'udp://tracker.openbittorrent.com:6969/announce',
-            'udp://open.demonii.com:1337/announce',
-            'udp://tracker.torrent.eu.org:451/announce',
-            'udp://exodus.desync.com:6969/announce',
-            'udp://tracker.moeking.me:6969/announce',
-        ]
+        console.log(`📥 [解析开始] ${magnetUri.substring(0, 60)}...`)
 
         const torrent = await new Promise((resolve, reject) => {
-            // 使用缓存目录，不是下载目录
+            // tracker / 选项来自共享配置（与 Electron 后端一致，不漂移）
             const t = client.add(magnetUri, {
+                ...ADD_OPTIONS,
                 path: CACHE_DIR,
-                // 重要：不跳过验证，确保文件正确写入磁盘
-                skipVerify: false,
-                // 添加公共 Tracker 提高连接率
-                announce: publicTrackers,
             })
 
-            // 设置超时
+            // 分级超时：统一常量 + 人话失败原因（与 Electron 一致）
             const timeoutId = setTimeout(() => {
                 pendingMagnets.delete(magnetUri)
+                const { message } = classifyTimeout(t.numPeers)
                 t.destroy()
-                reject(new Error('解析超时 (30秒)，请检查磁力链接或网络连接'))
-            }, 30000)
+                reject(new Error(message))
+            }, TIMEOUTS.METADATA_MS)
 
             // 将正在解析的磁力链接加入跟踪
             pendingMagnets.set(magnetUri, { torrent: t, timeoutId, reject })

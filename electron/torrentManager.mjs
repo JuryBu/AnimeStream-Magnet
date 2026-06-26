@@ -1,4 +1,5 @@
 import WebTorrent from 'webtorrent'
+import { WT_OPTIONS, ADD_OPTIONS, TIMEOUTS, classifyTimeout } from './torrentConfig.mjs'
 import path from 'path'
 import os from 'os'
 import fs from 'fs'
@@ -18,8 +19,11 @@ class TorrentManager {
     constructor(store, streamServer) {
         this.store = store
         this.streamServer = streamServer
-        this.client = new WebTorrent()
+        this.client = new WebTorrent(WT_OPTIONS)
         this.torrents = new Map()
+        // 跟踪解析中的磁链，支持并发解析 + 中止（移植自 mockApi 雏形）
+        // key: magnetUri  value: { torrent, timeoutId, reject, startedAt }
+        this.pendingMagnets = new Map()
 
         // 全局错误处理
         this.client.on('error', (err) => {
@@ -48,7 +52,7 @@ class TorrentManager {
         })
     }
 
-    // 添加磁力链接（改进版 - 等待 ready 事件）
+    // 添加磁力链接（分级超时 + pending 跟踪 + 共享配置）
     addMagnet(magnetUri) {
         return new Promise((resolve, reject) => {
             // 检查是否已存在
@@ -59,33 +63,65 @@ class TorrentManager {
                 return
             }
 
-            console.log(`📥 开始解析磁力链接: ${magnetUri.substring(0, 60)}...`)
+            const startedAt = Date.now()
+            console.log(`📥 [解析开始] ${magnetUri.substring(0, 60)}...`)
 
-            // 使用缓存目录，解析时不自动下载到用户下载目录
+            // 共享 ADD_OPTIONS（含公共 tracker + skipVerify:false），path 用本后端 CACHE_DIR
             const torrent = this.client.add(magnetUri, {
+                ...ADD_OPTIONS,
                 path: CACHE_DIR,
-                skipVerify: true,
             })
 
-            // 设置 60 秒超时
-            const timeout = setTimeout(() => {
-                console.error('❌ 解析超时 (60秒)')
+            let settled = false
+            const cleanup = () => {
+                clearTimeout(noPeersTimer)
+                clearTimeout(metadataTimer)
+                this.pendingMagnets.delete(magnetUri)
+            }
+
+            // ① 早判：NO_PEERS_GRACE_MS 到点仍无 peer 且无 metadata → 判死种
+            const noPeersTimer = setTimeout(() => {
+                if (settled) return
+                if (torrent.numPeers === 0 && !torrent.metadata) {
+                    settled = true
+                    const { message } = classifyTimeout(0)
+                    console.error(`❌ [解析失败·无做种者] ${Math.round((Date.now() - startedAt) / 1000)}s, peers=0`)
+                    cleanup()
+                    torrent.destroy()
+                    reject(new Error(message))
+                } else {
+                    console.log(`⏳ [解析进行中] ${Math.round((Date.now() - startedAt) / 1000)}s, peers=${torrent.numPeers}, metadata=${!!torrent.metadata}`)
+                }
+            }, TIMEOUTS.NO_PEERS_GRACE_MS)
+
+            // ② 元数据硬上限：METADATA_MS 到点仍没 ready → 按当时 peers 分类
+            const metadataTimer = setTimeout(() => {
+                if (settled) return
+                settled = true
+                const { message } = classifyTimeout(torrent.numPeers)
+                console.error(`❌ [解析超时] ${Math.round((Date.now() - startedAt) / 1000)}s, peers=${torrent.numPeers}`)
+                cleanup()
                 torrent.destroy()
-                reject(new Error('解析超时 (60秒)，请检查磁力链接或网络连接'))
-            }, 60000)
+                reject(new Error(message))
+            }, TIMEOUTS.METADATA_MS)
 
-            // 监听 metadata 事件
-            torrent.on('metadata', () => {
-                console.log(`📦 Metadata 已解析: ${torrent.name}`)
+            // 登记到 pending（供中止用）
+            this.pendingMagnets.set(magnetUri, {
+                torrent, timeoutId: metadataTimer, reject, startedAt,
             })
 
-            // 监听 ready 事件 - 此时 files 完全可用
-            torrent.on('ready', () => {
-                clearTimeout(timeout)
-                console.log(`✅ 种子已就绪: ${torrent.name}, 文件数: ${torrent.files.length}`)
+            torrent.on('metadata', () => {
+                console.log(`📦 [Metadata] ${torrent.name} (用时 ${Math.round((Date.now() - startedAt) / 1000)}s, peers=${torrent.numPeers})`)
+            })
 
-                // 默认不下载任何文件（只获取 metadata）
-                // 只有用户播放或手动下载时才开始
+            // ready 事件 - 此时 files 完全可用
+            torrent.on('ready', () => {
+                if (settled) return
+                settled = true
+                cleanup()
+                console.log(`✅ [解析就绪] ${torrent.name}, 文件数 ${torrent.files.length}, 用时 ${Math.round((Date.now() - startedAt) / 1000)}s`)
+
+                // 解析后不自动下载（观看优先理念）：取消所有文件选择
                 torrent.files.forEach(file => file.deselect())
                 torrent.deselect(0, torrent.pieces.length - 1, false)
 
@@ -106,13 +142,52 @@ class TorrentManager {
                 resolve(torrent)
             })
 
-            // 监听错误事件
             torrent.on('error', (err) => {
-                clearTimeout(timeout)
-                console.error('❌ 种子错误:', err.message)
+                if (settled) return
+                settled = true
+                console.error(`❌ [解析错误] ${err.message}`)
+                cleanup()
                 reject(err)
             })
         })
+    }
+
+    // 列出解析中的磁链
+    getPendingMagnets() {
+        const list = []
+        this.pendingMagnets.forEach((entry, magnetUri) => {
+            list.push({
+                magnetUri,
+                infoHash: entry.torrent?.infoHash || null,
+                name: entry.torrent?.name || null,
+            })
+        })
+        return list
+    }
+
+    // 中止单个解析
+    cancelPending(magnetUri) {
+        const entry = this.pendingMagnets.get(magnetUri)
+        if (!entry) return { success: false, error: '该磁力链接未在解析中' }
+        if (entry.timeoutId) clearTimeout(entry.timeoutId)
+        if (entry.torrent) entry.torrent.destroy()
+        if (entry.reject) entry.reject(new Error('用户已取消解析'))
+        this.pendingMagnets.delete(magnetUri)
+        console.log(`⏹️ [解析已中止] ${magnetUri.substring(0, 50)}...`)
+        return { success: true, message: '已中止解析' }
+    }
+
+    // 中止全部解析
+    cancelAllPending() {
+        const count = this.pendingMagnets.size
+        this.pendingMagnets.forEach((entry) => {
+            if (entry.timeoutId) clearTimeout(entry.timeoutId)
+            if (entry.torrent) entry.torrent.destroy()
+            if (entry.reject) entry.reject(new Error('用户已取消解析'))
+        })
+        this.pendingMagnets.clear()
+        console.log(`⏹️ [全部中止] ${count} 个`)
+        return { success: true, message: `已中止 ${count} 个解析` }
     }
 
     // 开始下载指定文件

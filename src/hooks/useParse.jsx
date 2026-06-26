@@ -46,7 +46,7 @@ export function ParseProvider({ children }) {
         for (const link of magnetLinks) {
             try {
                 const result = await api.addMagnet(link)
-                if (result) {
+                if (result && result.success) {
                     setParsedTorrents(prev => {
                         // 避免重复添加
                         if (prev.some(t => t.torrentId === result.torrentId)) {
@@ -54,6 +54,11 @@ export function ParseProvider({ children }) {
                         }
                         return [result, ...prev]
                     })
+                } else {
+                    // 软失败（后端返回 {success:false}，不抛异常）也要喂给错误提示，
+                    // 否则会渲染出没有 name/files 的空卡片
+                    const msg = result?.error || '解析失败：未知错误'
+                    setError(prev => prev ? `${prev}\n${msg}` : msg)
                 }
             } catch (err) {
                 console.error(`解析失败: ${link}`, err)

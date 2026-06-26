@@ -131,6 +131,21 @@ function setupIpcHandlers() {
         }
     })
 
+    // 列出解析中的磁链
+    ipcMain.handle('GET_PENDING_MAGNETS', async () => {
+        return torrentManager.getPendingMagnets()
+    })
+
+    // 中止单个解析
+    ipcMain.handle('CANCEL_PENDING', async (event, magnetUri) => {
+        return torrentManager.cancelPending(magnetUri)
+    })
+
+    // 中止全部解析
+    ipcMain.handle('CANCEL_ALL_PENDING', async () => {
+        return torrentManager.cancelAllPending()
+    })
+
     // 获取所有种子进度
     ipcMain.handle('GET_PROGRESS', async () => {
         return torrentManager.getAllProgress()

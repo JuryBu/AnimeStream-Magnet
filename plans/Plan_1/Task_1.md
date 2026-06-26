@@ -24,14 +24,18 @@
 - 目标：把 Electron 生产路径解析成功率拉到可日常用；根治参数漂移
 - 依据：`Plan_1_stage1_解析可靠性.md`、根因表 #1/#2/#3/#4
 - 执行清单：
-  - [ ] 新建 `electron/torrentConfig.mjs`：共享公共 tracker 列表（udp 为主 + 少量新鲜源）、WebTorrent 选项 `{dht:true,utp:false}`、超时策略常量
-  - [ ] `torrentManager.mjs`：`new WebTorrent(WT_OPTIONS)` + `client.add(uri,{announce:TRACKERS,...})`
-  - [ ] `mockApi.mjs` 改为 import 同一份 `torrentConfig`（消除两套漂移）
-  - [ ] 解析超时改分级：metadata 阶段延长 + 区分「无 peer」/「连接慢」给不同文案
-  - [ ] 修 `useParse.jsx:49` 空卡片 bug：`if(result && result.success)`，软失败弹错误条
-  - [ ] 解析细日志：metadata/ready 耗时、超时时 numPeers/discovery 状态
-- 验收：用 Sintel + 主人手里真实冷门磁链对照测试，记录解析耗时/成功率；空卡片不再出现
-- 证据/产物：改动文件清单、对照测试输出、web-fetcher 截图
+  - [x] 新建 `electron/torrentConfig.mjs`：共享 tracker 列表（12 个 udp/http，wss 分离）、WT_OPTIONS `{dht:true,utp:false}`、ADD_OPTIONS、TIMEOUTS、classifyTimeout
+  - [x] `torrentManager.mjs`：`new WebTorrent(WT_OPTIONS)` + `client.add(uri,{...ADD_OPTIONS})` + 分级双 timer + pending 跟踪 + getPendingMagnets/cancelPending/cancelAllPending
+  - [x] `mockApi.mjs` 改为 import 同一份 `torrentConfig`（删本地 publicTrackers，消除漂移）
+  - [x] 解析超时改分级：25s 死种早判 + 90s metadata 硬上限 + classifyTimeout 区分「无 peer」/「连接慢」
+  - [x] 修 `useParse.jsx:49` 空卡片 bug：`if(result && result.success)` + 补 else 喂 setError
+  - [x] 解析细日志：`[解析开始]/[Metadata]/[解析就绪]/[解析失败·原因]` 结构化日志
+  - [x] 补 Electron IPC：main.mjs 三 handler + preload.cjs 三暴露（GET_PENDING/CANCEL_PENDING/CANCEL_ALL）
+- 验收：
+  - [x] 静态：5 文件语法 OK；无裸 `new WebTorrent()`、无残留解析超时漂移
+  - [x] 引擎级实测：共享配置自检全对；真实解析 Sintel **2.6s/3peers/11文件**（证明 tracker+dht 生效）
+  - [ ] 在 Electron app 内验证（空卡片消失 / 死种提示 / 取消生效）→ **与 Stage 2 启动 app 时一并用 web-fetcher 验**
+- 证据/产物：commit（见下）；引擎验证输出 2.6s 解析成功
 
 ---
 

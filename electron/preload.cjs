@@ -4,6 +4,9 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('electronAPI', {
     // 种子操作
     addMagnet: (magnetUri) => ipcRenderer.invoke('ADD_MAGNET', magnetUri),
+    getPendingMagnets: () => ipcRenderer.invoke('GET_PENDING_MAGNETS'),
+    cancelPending: (magnetUri) => ipcRenderer.invoke('CANCEL_PENDING', magnetUri),
+    cancelAllPending: () => ipcRenderer.invoke('CANCEL_ALL_PENDING'),
     getProgress: () => ipcRenderer.invoke('GET_PROGRESS'),
     getTorrentProgress: (torrentId) => ipcRenderer.invoke('GET_TORRENT_PROGRESS', torrentId),
     pauseTorrent: (torrentId) => ipcRenderer.invoke('PAUSE_TORRENT', torrentId),

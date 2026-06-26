@@ -6,13 +6,15 @@ import {
     HiOutlineClock,
     HiOutlineCog,
     HiOutlineSparkles,
-    HiOutlineDatabase
+    HiOutlineDatabase,
+    HiOutlineStar
 } from 'react-icons/hi'
 
 const navItems = [
     { path: '/', icon: HiOutlineLink, label: '解析', emoji: '🔗' },
     { path: '/downloads', icon: HiOutlineDownload, label: '下载', emoji: '📥' },
     { path: '/history', icon: HiOutlineClock, label: '历史', emoji: '📜' },
+    { path: '/favorites', icon: HiOutlineStar, label: '收藏', emoji: '⭐' },
     { path: '/storage', icon: HiOutlineDatabase, label: '存储', emoji: '💾' },
     { path: '/settings', icon: HiOutlineCog, label: '设置', emoji: '⚙️' },
 ]

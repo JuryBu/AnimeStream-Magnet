@@ -61,4 +61,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getThemeMode: () => ipcRenderer.invoke('GET_THEME_MODE'),
     setThemeMode: (mode) => ipcRenderer.invoke('SET_THEME_MODE', mode),
     setWindowBg: (hex) => ipcRenderer.invoke('SET_WINDOW_BG', hex),
+
+    // 收藏夹
+    getFavorites: () => ipcRenderer.invoke('GET_FAVORITES'),
+    addFavorite: (item) => ipcRenderer.invoke('ADD_FAVORITE', item),
+    removeFavorite: (magnetUri) => ipcRenderer.invoke('REMOVE_FAVORITE', magnetUri),
+    updateFavorite: (magnetUri, patch) => ipcRenderer.invoke('UPDATE_FAVORITE', magnetUri, patch),
 })

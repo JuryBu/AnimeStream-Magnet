@@ -24,6 +24,7 @@ const store = new Store({
         history: [],
         maxHistoryItems: 100,
         themeMode: 'dark', // 'dark' | 'wallpaper' | 'light'
+        favorites: [],
     }
 })
 
@@ -125,6 +126,7 @@ function setupIpcHandlers() {
             return {
                 success: true,
                 torrentId: torrent.infoHash,
+                magnetUri,                    // 原始磁链（供收藏用）
                 name: torrent.name,
                 numPeers: torrent.numPeers,   // 健康度初值（解析瞬间连接数，前端会随轮询刷新）
                 length: torrent.length,       // 种子总大小
@@ -452,6 +454,33 @@ function setupIpcHandlers() {
             mainWindow.setBackgroundColor(hex)
         }
         return true
+    })
+
+    // === 收藏夹 ===
+    ipcMain.handle('GET_FAVORITES', () => store.get('favorites', []))
+    ipcMain.handle('ADD_FAVORITE', (event, item) => {
+        const favorites = store.get('favorites', [])
+        if (favorites.some(f => f.magnetUri === item.magnetUri)) return favorites
+        favorites.unshift({
+            magnetUri: item.magnetUri,
+            name: item.name || '',
+            torrentId: item.torrentId || null,
+            note: item.note || '',
+            tags: item.tags || [],
+            createdAt: Date.now(),
+        })
+        store.set('favorites', favorites)
+        return favorites
+    })
+    ipcMain.handle('REMOVE_FAVORITE', (event, magnetUri) => {
+        const favorites = store.get('favorites', []).filter(f => f.magnetUri !== magnetUri)
+        store.set('favorites', favorites)
+        return favorites
+    })
+    ipcMain.handle('UPDATE_FAVORITE', (event, magnetUri, patch) => {
+        const favorites = store.get('favorites', []).map(f => f.magnetUri === magnetUri ? { ...f, ...patch } : f)
+        store.set('favorites', favorites)
+        return favorites
     })
 }
 

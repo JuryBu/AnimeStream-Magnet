@@ -340,6 +340,32 @@ const api = {
         return true  // 浏览器无原生标题栏，no-op
     },
 
+    // === 收藏夹（浏览器降级走 localStorage，免补 mock）===
+    async getFavorites() {
+        if (isElectron()) return window.electronAPI.getFavorites()
+        try { return JSON.parse(localStorage.getItem('favorites') || '[]') } catch { return [] }
+    },
+    async addFavorite(item) {
+        if (isElectron()) return window.electronAPI.addFavorite(item)
+        const list = await this.getFavorites()
+        if (list.some(f => f.magnetUri === item.magnetUri)) return list
+        const next = [{ ...item, createdAt: Date.now() }, ...list]
+        localStorage.setItem('favorites', JSON.stringify(next))
+        return next
+    },
+    async removeFavorite(magnetUri) {
+        if (isElectron()) return window.electronAPI.removeFavorite(magnetUri)
+        const next = (await this.getFavorites()).filter(f => f.magnetUri !== magnetUri)
+        localStorage.setItem('favorites', JSON.stringify(next))
+        return next
+    },
+    async updateFavorite(magnetUri, patch) {
+        if (isElectron()) return window.electronAPI.updateFavorite(magnetUri, patch)
+        const next = (await this.getFavorites()).map(f => f.magnetUri === magnetUri ? { ...f, ...patch } : f)
+        localStorage.setItem('favorites', JSON.stringify(next))
+        return next
+    },
+
     // 获取当前运行环境
     getEnvironment() {
         return isElectron() ? 'electron' : 'browser'

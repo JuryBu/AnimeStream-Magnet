@@ -136,11 +136,13 @@
 - 目标：补做高价值自用功能
 - 依据：`Plan_1_stage7_增强.md`
 - 执行清单：
-  - [ ] 历史「一键重解析」
-  - [ ] 收藏夹（收藏磁链/种子，持久化 electron-store）
-  - [ ] 下载队列管理（排序/优先级/批量操作）
-- 验收：各功能端到端可用并持久化
-- 证据/产物：改动清单、功能截图
+  - [x] **7-A 历史一键重解析**：HistoryPage 重解析按钮真调 useParse.addMagnet+跳转（修「刷新图标实则只复制」）；复制拆独立按钮（commit 439e485）
+  - [x] **7-B 收藏夹**：main store favorites + GET/ADD/REMOVE/UPDATE_FAVORITE IPC；preload/api（浏览器 localStorage 降级,免补 mock）；useFavorites.jsx Provider（全局星标同步）；FavoritesPage 页 + 侧边栏 ⭐入口 + 路由；ParsePage 卡片收藏星标；main ADD_MAGNET 返回 magnetUri（供收藏）
+  - [ ] **7-C 下载队列管理**（排序/优先级/批量）—— 最重，**暂缓**（下载页现有暂停/恢复/删除已可用；非核心）
+- 验收（**Electron 实机**）：
+  - [x] 收藏：解析 Sintel→点卡片星标→收藏夹台账1条(name+magnetUri正确)→收藏页渲染+侧边栏⭐入口 ✓
+  - [x] 顺带证明 electron-store 跨启动持久化（新进程主题仍为上次所设浅色）
+- 证据/产物：commit 439e485(7-A) + 见下(7-B)；收藏页截图。**7-C 留待后续**
 
 ---
 

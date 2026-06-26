@@ -10,9 +10,11 @@ import DownloadPage from './pages/DownloadPage'
 import HistoryPage from './pages/HistoryPage'
 import SettingsPage from './pages/SettingsPage'
 import StoragePage from './pages/StoragePage'
+import FavoritesPage from './pages/FavoritesPage'
 import { WallpaperProvider } from './hooks/useWallpaper.jsx'
 import { ThemeProvider } from './hooks/useTheme.jsx'
 import { ParseProvider } from './hooks/useParse.jsx'
+import { FavoritesProvider } from './hooks/useFavorites.jsx'
 
 function App() {
     const location = useLocation()
@@ -47,6 +49,7 @@ function App() {
         <WallpaperProvider>
             <ThemeProvider>
             <ParseProvider>
+            <FavoritesProvider>
                 <div className="relative w-full h-full flex flex-col">
                     {/* 背景层（fixed 铺满整窗，含标题栏下方）*/}
                     <Background />
@@ -72,6 +75,7 @@ function App() {
                                             <Route path="/" element={<ParsePage />} />
                                             <Route path="/downloads" element={<DownloadPage />} />
                                             <Route path="/history" element={<HistoryPage />} />
+                                            <Route path="/favorites" element={<FavoritesPage />} />
                                             <Route path="/storage" element={<StoragePage />} />
                                             <Route path="/settings" element={<SettingsPage />} />
                                         </Routes>
@@ -81,6 +85,7 @@ function App() {
                         </div>
                     </div>
                 </div>
+            </FavoritesProvider>
             </ParseProvider>
             </ThemeProvider>
         </WallpaperProvider>

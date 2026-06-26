@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { HiOutlineLink, HiOutlineSearch, HiOutlineSparkles, HiOutlineX } from 'react-icons/hi'
+import { HiOutlineLink, HiOutlineSearch, HiOutlineSparkles, HiOutlineX, HiOutlineStar } from 'react-icons/hi'
 import { useParse } from '../hooks/useParse.jsx'
+import { useFavorites } from '../hooks/useFavorites.jsx'
 import FileList from '../components/FileList'
 import VideoPlayer from '../components/VideoPlayer'
 import { getHealth } from '../utils/health'
@@ -21,6 +22,7 @@ function ParsePage() {
         cancelAllParsing,
         clearError,
     } = useParse()
+    const { isFavorited, toggleFavorite } = useFavorites()
 
     const [selectedVideo, setSelectedVideo] = useState(null)
     const [downloadStatus, setDownloadStatus] = useState({})  // 临时下载三态
@@ -252,13 +254,22 @@ function ParsePage() {
                                             <h2 className="text-lg font-bold text-gray-700 mb-2 flex items-center gap-2">
                                                 📦 {torrent.name}
                                             </h2>
-                                            <button
-                                                onClick={() => removeParsedTorrent(torrent.torrentId)}
-                                                className="p-1 hover:bg-gray-200 rounded text-gray-400 hover:text-red-500"
-                                                title="移除"
-                                            >
-                                                <HiOutlineX className="w-5 h-5" />
-                                            </button>
+                                            <div className="flex items-center gap-1">
+                                                <button
+                                                    onClick={() => toggleFavorite({ magnetUri: torrent.magnetUri, name: torrent.name, torrentId: torrent.torrentId })}
+                                                    className="p-1 hover:bg-yellow-400/20 rounded text-gray-400 hover:text-yellow-500"
+                                                    title={isFavorited(torrent.magnetUri) ? '取消收藏' : '收藏'}
+                                                >
+                                                    <HiOutlineStar className={`w-5 h-5 ${isFavorited(torrent.magnetUri) ? 'fill-yellow-400 text-yellow-400' : ''}`} />
+                                                </button>
+                                                <button
+                                                    onClick={() => removeParsedTorrent(torrent.torrentId)}
+                                                    className="p-1 hover:bg-gray-200 rounded text-gray-400 hover:text-red-500"
+                                                    title="移除"
+                                                >
+                                                    <HiOutlineX className="w-5 h-5" />
+                                                </button>
+                                            </div>
                                         </div>
                                         <div className="flex items-center gap-3 text-sm text-gray-500 flex-wrap">
                                             <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: health.color + '22', color: health.color }}>

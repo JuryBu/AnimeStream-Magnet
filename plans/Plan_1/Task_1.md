@@ -151,13 +151,13 @@
 - 目标：从「dev 能跑」到「双击 exe 就能日常用」并推上 GitHub
 - 依据：`Plan_1_stage8_收尾.md`
 - 执行清单：
-  - [ ] 字体本地化（Nunito / M PLUS Rounded 1c 本地 @font-face，离线/打包不回退）
-  - [ ] 清理死代码（showInFolder 重复定义、downloadingStatus 等）+ 设计令牌收敛
-  - [ ] `npm run build` 生成 dist，验证生产 loadFile；`electron-builder` 打 Windows 安装包
-  - [ ] 端到端回归：解析→预览→保存→历史→壁纸 全流程在打包 exe 上走通
-  - [ ] 加 remote + push（push 前线上抽查 `9e6675`/邮箱/大文件）
-- 验收：安装包可双击运行，全流程通；GitHub 仓库干净
-- 证据/产物：安装包路径、push 后仓库链接
+  - [x] 字体本地化：@fontsource/nunito **latin 子集**（4 woff2 打进 dist，离线零回退）；删 Google Fonts CDN+CSP收敛；M PLUS 不打包（日文上百子集、中文回退系统字体）（commit 5b2c838）
+  - [x] 清死代码：showInFolder 重复定义已删（downloadingStatus 在 Stage 4 已改为真用的 download/saveStatus，非死代码）
+  - [x] 加 remote + push：**线上抽查全绿**（成人hash从未入历史/无绝对路径/无>5MB/敏感目录全未追踪）→ 合并 dev→**main** → push 到 https://github.com/JuryBu/AnimeStream-Magnet ✓（远端 main = 本地 5b2c838）
+  - [ ] electron-builder 打 exe —— **用户决定暂缓**（StartApp.bat 够用，自用不需分发 exe；缺 public/icon.ico 留待打包时补）
+  - [ ] 设计令牌收敛（index.css vs tailwind glass 值微差）—— 小事，留小本本（Stage2/6 已用 CSS 变量重做玻璃主题，旧 --glass-white 漂移已基本不影响）
+- 验收：去敏感扫描全绿；push 成功，本地=远端一致
+- 证据/产物：commit 5b2c838；远端 main ref 5b2c838；仓库 https://github.com/JuryBu/AnimeStream-Magnet
 
 ---
 

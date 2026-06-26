@@ -4,6 +4,7 @@ import { HiOutlineLink, HiOutlineSearch, HiOutlineSparkles, HiOutlineX } from 'r
 import { useParse } from '../hooks/useParse.jsx'
 import FileList from '../components/FileList'
 import VideoPlayer from '../components/VideoPlayer'
+import { getHealth } from '../utils/health'
 import api from '../api'
 
 function ParsePage() {
@@ -26,6 +27,7 @@ function ParsePage() {
     const [saveStatus, setSaveStatus] = useState({})          // 永久保存三态
     const [saveError, setSaveError] = useState(null)          // 保存错误（与解析错误分开）
     const [fileProgress, setFileProgress] = useState({})      // {torrentId: {index: progress}}
+    const [torrentPeers, setTorrentPeers] = useState({})      // {torrentId: numPeers} 健康度实时数据
 
     // 处理解析
     const handleParse = () => {
@@ -52,12 +54,15 @@ function ParsePage() {
                 if (!active) return
                 const list = Array.isArray(all) ? all : []
                 const map = {}
+                const peers = {}
                 list.forEach(t => {
                     map[t.torrentId] = {}
+                    peers[t.torrentId] = t.numPeers ?? 0
                     const fl = t.files || []
                     fl.forEach(f => { map[t.torrentId][f.index] = f.progress })
                 })
                 setFileProgress(map)
+                setTorrentPeers(peers)
             } catch { /* 忽略轮询错误 */ }
         }
         poll()
@@ -236,7 +241,10 @@ function ParsePage() {
                             exit={{ opacity: 0, y: -20 }}
                             className="space-y-4"
                         >
-                            {parsedTorrents.map((torrent, index) => (
+                            {parsedTorrents.map((torrent, index) => {
+                                const peers = torrentPeers[torrent.torrentId] ?? torrent.numPeers ?? 0
+                                const health = getHealth(peers)
+                                return (
                                 <div key={torrent.torrentId || index} className="space-y-3">
                                     {/* 种子信息 */}
                                     <div className="card">
@@ -252,7 +260,11 @@ function ParsePage() {
                                                 <HiOutlineX className="w-5 h-5" />
                                             </button>
                                         </div>
-                                        <div className="flex items-center gap-4 text-sm text-gray-500">
+                                        <div className="flex items-center gap-3 text-sm text-gray-500 flex-wrap">
+                                            <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: health.color + '22', color: health.color }}>
+                                                {health.dot} {health.label}
+                                            </span>
+                                            <span style={{ color: health.color }}>· {health.play}</span>
                                             <span>文件数: {torrent.files?.length || 0}</span>
                                             <span>ID: {torrent.torrentId?.slice(0, 8)}...</span>
                                         </div>
@@ -272,10 +284,11 @@ function ParsePage() {
                                             downloadStatus={downloadStatus}
                                             saveStatus={saveStatus}
                                             fileProgress={fileProgress[torrent.torrentId] || {}}
+                                            numPeers={peers}
                                         />
                                     </div>
                                 </div>
-                            ))}
+                            )})}
                         </motion.div>
                     ) : (
                         <motion.div

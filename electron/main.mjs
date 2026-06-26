@@ -125,6 +125,8 @@ function setupIpcHandlers() {
                 success: true,
                 torrentId: torrent.infoHash,
                 name: torrent.name,
+                numPeers: torrent.numPeers,   // 健康度初值（解析瞬间连接数，前端会随轮询刷新）
+                length: torrent.length,       // 种子总大小
                 files: torrent.files.map((f, index) => ({
                     index,
                     name: f.name,

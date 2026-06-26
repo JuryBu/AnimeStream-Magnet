@@ -11,6 +11,7 @@ import {
     HiOutlineCheck,
     HiOutlineExclamation
 } from 'react-icons/hi'
+import { getHealth } from '../utils/health'
 
 // 根据文件扩展名获取图标
 function getFileIcon(fileName) {
@@ -57,7 +58,8 @@ function statusIcon(state, DefaultIcon) {
     return <DefaultIcon className="w-5 h-5" />
 }
 
-function FileList({ files, onPlayVideo, onDownload, onSave, torrentId, downloadStatus = {}, saveStatus = {}, fileProgress = {} }) {
+function FileList({ files, onPlayVideo, onDownload, onSave, torrentId, downloadStatus = {}, saveStatus = {}, fileProgress = {}, numPeers = 0 }) {
+    const health = getHealth(numPeers)
     if (!files || files.length === 0) {
         return (
             <div className="text-center py-8 text-gray-400">
@@ -128,6 +130,15 @@ function FileList({ files, onPlayVideo, onDownload, onSave, torrentId, downloadS
                             >
                                 {statusIcon(sState, HiOutlineSave)}
                             </button>
+                        )}
+
+                        {/* 可播性圆点（仅视频，呼应「观看优先」——播放前就知道源好不好）*/}
+                        {isVideo && (
+                            <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ background: health.color }}
+                                title={health.play}
+                            />
                         )}
 
                         {/* 播放按钮（仅视频） */}

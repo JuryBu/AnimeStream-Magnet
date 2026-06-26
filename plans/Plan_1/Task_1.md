@@ -138,7 +138,7 @@
 - 执行清单：
   - [x] **7-A 历史一键重解析**：HistoryPage 重解析按钮真调 useParse.addMagnet+跳转（修「刷新图标实则只复制」）；复制拆独立按钮（commit 439e485）
   - [x] **7-B 收藏夹**：main store favorites + GET/ADD/REMOVE/UPDATE_FAVORITE IPC；preload/api（浏览器 localStorage 降级,免补 mock）；useFavorites.jsx Provider（全局星标同步）；FavoritesPage 页 + 侧边栏 ⭐入口 + 路由；ParsePage 卡片收藏星标；main ADD_MAGNET 返回 magnetUri（供收藏）
-  - [ ] **7-C 下载队列管理**（排序/优先级/批量）—— 最重，**暂缓**（下载页现有暂停/恢复/删除已可用；非核心）
+  - [x] **7-C 下载队列**：DownloadPage 加排序(添加时间/进度/名称/状态) + 多选 checkbox + 批量暂停/恢复/删除(前端循环单条IPC,零后端改动,build验证)。优先级暂缓(投机,留未来带宽调度)
 - 验收（**Electron 实机**）：
   - [x] 收藏：解析 Sintel→点卡片星标→收藏夹台账1条(name+magnetUri正确)→收藏页渲染+侧边栏⭐入口 ✓
   - [x] 顺带证明 electron-store 跨启动持久化（新进程主题仍为上次所设浅色）

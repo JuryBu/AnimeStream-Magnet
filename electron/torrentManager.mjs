@@ -1,5 +1,6 @@
 import WebTorrent from 'webtorrent'
 import { WT_OPTIONS, ADD_OPTIONS, TIMEOUTS, classifyTimeout } from './torrentConfig.mjs'
+import { resolveCacheFilePath, isCacheFileComplete } from './torrentPaths.mjs'
 import path from 'path'
 import os from 'os'
 import fs from 'fs'
@@ -218,7 +219,7 @@ class TorrentManager {
         return { success: true, message: `开始下载: ${file.name}` }
     }
 
-    // 保存文件到下载目录
+    // 保存文件到下载目录（永久保存：从缓存拷到用户下载目录）
     async saveFile(torrentId, fileIndex) {
         const data = this.torrents.get(torrentId)
         if (!data) return { success: false, error: '种子不存在' }
@@ -227,18 +228,29 @@ class TorrentManager {
         const file = torrent.files[parseInt(fileIndex)]
         if (!file) return { success: false, error: '文件不存在' }
 
-        if (file.progress < 1) {
-            return { success: false, error: `文件未下载完成 (${Math.round(file.progress * 100)}%)` }
+        // 用「磁盘真实大小」判断完整性，比 file.progress 更可靠（progress 受 skipVerify 影响可能虚高）
+        if (!isCacheFileComplete(CACHE_DIR, file)) {
+            const pct = Math.round((file.progress || 0) * 100)
+            return { success: false, error: `文件未下载完成 (${pct}%)，请先临时下载至 100%` }
         }
 
         const downloadPath = this.store.get('downloadPath')
-        const srcPath = path.join(CACHE_DIR, torrent.name, file.path)
-        const destPath = path.join(downloadPath, file.name)
+        const srcPath = resolveCacheFilePath(CACHE_DIR, file)   // 修正核心：= join(CACHE_DIR, file.path)，不再拼 torrent.name
+        const destPath = path.join(downloadPath, file.name)     // 落盘到下载目录用扁平 file.name
 
         try {
             ensureDir(path.dirname(destPath))
-            fs.copyFileSync(srcPath, destPath)
-            console.log(`💾 已保存到下载目录: ${destPath}`)
+            // 目标已存在且大小一致 → 视为已保存，避免重复拷大文件
+            if (fs.existsSync(destPath) && fs.statSync(destPath).size === file.length) {
+                return { success: true, savedPath: destPath, alreadyExists: true }
+            }
+            await fs.promises.copyFile(srcPath, destPath)       // 异步拷贝，避免大文件阻塞主进程冻结 UI
+            // 拷后复核字节数，杜绝「保存出半个文件」
+            const copied = fs.statSync(destPath).size
+            if (copied !== file.length) {
+                return { success: false, error: `保存校验失败：期望 ${file.length} 字节，实得 ${copied}` }
+            }
+            console.log(`💾 已保存: ${destPath}`)
             return { success: true, savedPath: destPath }
         } catch (error) {
             return { success: false, error: error.message }

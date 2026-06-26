@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { HiOutlineLink, HiOutlineSearch, HiOutlineSparkles, HiOutlineX } from 'react-icons/hi'
 import { useParse } from '../hooks/useParse.jsx'
@@ -22,7 +22,10 @@ function ParsePage() {
     } = useParse()
 
     const [selectedVideo, setSelectedVideo] = useState(null)
-    const [downloadingStatus, setDownloadingStatus] = useState({})
+    const [downloadStatus, setDownloadStatus] = useState({})  // 临时下载三态
+    const [saveStatus, setSaveStatus] = useState({})          // 永久保存三态
+    const [saveError, setSaveError] = useState(null)          // 保存错误（与解析错误分开）
+    const [fileProgress, setFileProgress] = useState({})      // {torrentId: {index: progress}}
 
     // 处理解析
     const handleParse = () => {
@@ -39,16 +42,59 @@ function ParsePage() {
         })
     }
 
-    // 下载文件
+    // 已解析种子的文件级进度合并轮询（解析返回的 files 不含 progress，这里补上以驱动「能否保存」）
+    useEffect(() => {
+        if (parsedTorrents.length === 0) return
+        let active = true
+        const poll = async () => {
+            try {
+                const all = await api.getProgress()
+                if (!active) return
+                const list = Array.isArray(all) ? all : []
+                const map = {}
+                list.forEach(t => {
+                    map[t.torrentId] = {}
+                    const fl = t.files || []
+                    fl.forEach(f => { map[t.torrentId][f.index] = f.progress })
+                })
+                setFileProgress(map)
+            } catch { /* 忽略轮询错误 */ }
+        }
+        poll()
+        const id = setInterval(poll, 1500)
+        return () => { active = false; clearInterval(id) }
+    }, [parsedTorrents.length])
+
+    // 临时下载（边下边播到缓存）
     const handleDownload = async (torrentId, fileIndex) => {
         const key = `${torrentId}-${fileIndex}`
-        setDownloadingStatus(prev => ({ ...prev, [key]: 'downloading' }))
+        setDownloadStatus(prev => ({ ...prev, [key]: 'pending' }))
         try {
-            await api.downloadFile(torrentId, fileIndex)
-            setDownloadingStatus(prev => ({ ...prev, [key]: 'done' }))
+            const r = await api.downloadFile(torrentId, fileIndex)
+            // 后端软失败返回 {success:false} 不抛异常，要判 success
+            setDownloadStatus(prev => ({ ...prev, [key]: r?.success === false ? 'error' : 'done' }))
         } catch (err) {
             console.error('下载失败:', err)
-            setDownloadingStatus(prev => ({ ...prev, [key]: 'error' }))
+            setDownloadStatus(prev => ({ ...prev, [key]: 'error' }))
+        }
+    }
+
+    // 永久保存（拷到下载目录）
+    const handleSave = async (torrentId, fileIndex) => {
+        const key = `${torrentId}-${fileIndex}`
+        setSaveStatus(prev => ({ ...prev, [key]: 'pending' }))
+        setSaveError(null)
+        try {
+            const r = await api.saveFile(torrentId, fileIndex)
+            if (r?.success) {
+                setSaveStatus(prev => ({ ...prev, [key]: 'done' }))
+            } else {
+                setSaveStatus(prev => ({ ...prev, [key]: 'error' }))
+                setSaveError(r?.error || '保存失败')
+            }
+        } catch (err) {
+            setSaveStatus(prev => ({ ...prev, [key]: 'error' }))
+            setSaveError(err.message)
         }
     }
 
@@ -160,6 +206,23 @@ function ParsePage() {
                         </motion.div>
                     )}
                 </AnimatePresence>
+
+                {/* 保存错误提示（与解析错误分开）*/}
+                <AnimatePresence>
+                    {saveError && (
+                        <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="mt-3 p-3 rounded-xl bg-red-500/20 border border-red-500/30 text-red-600 flex items-start gap-2"
+                        >
+                            <span className="flex-1">💾 保存失败：{saveError}</span>
+                            <button onClick={() => setSaveError(null)} className="p-1 hover:bg-red-500/20 rounded">
+                                <HiOutlineX className="w-4 h-4" />
+                            </button>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
             </div>
 
             {/* 解析结果 */}
@@ -204,7 +267,11 @@ function ParsePage() {
                                             files={torrent.files}
                                             onPlayVideo={handlePlayVideo}
                                             onDownload={handleDownload}
+                                            onSave={handleSave}
                                             torrentId={torrent.torrentId}
+                                            downloadStatus={downloadStatus}
+                                            saveStatus={saveStatus}
+                                            fileProgress={fileProgress[torrent.torrentId] || {}}
                                         />
                                     </div>
                                 </div>

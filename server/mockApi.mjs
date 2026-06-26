@@ -7,6 +7,7 @@ import fs from 'fs'
 import os from 'os'
 import mime from 'mime-types'
 import { WT_OPTIONS, ADD_OPTIONS, TIMEOUTS, classifyTimeout } from '../electron/torrentConfig.mjs'
+import { resolveCacheFilePath, isCacheFileComplete } from '../electron/torrentPaths.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -313,15 +314,15 @@ app.post('/api/save/:torrentId/:fileIndex', async (req, res) => {
         return res.status(404).json({ success: false, error: '文件不存在' })
     }
 
-    // 检查文件是否已下载完成
-    if (file.progress < 1) {
+    // 用磁盘真实大小判断完整性（与 Electron 一致，共享 torrentPaths）
+    if (!isCacheFileComplete(CACHE_DIR, file)) {
         return res.status(400).json({
             success: false,
-            error: `文件未下载完成 (${Math.round(file.progress * 100)}%)`
+            error: `文件未下载完成 (${Math.round((file.progress || 0) * 100)}%)`
         })
     }
 
-    const srcPath = path.join(CACHE_DIR, torrent.name, file.path)
+    const srcPath = resolveCacheFilePath(CACHE_DIR, file)
     const destPath = path.join(store.downloadPath, file.name)
 
     try {
@@ -722,38 +723,9 @@ app.get('/stream/:torrentId/:fileIndex', async (req, res) => {
     const fileSize = file.length
     const mimeType = mime.lookup(file.name) || 'application/octet-stream'
 
-    // 尝试多个可能的路径
-    const possiblePaths = [
-        path.join(CACHE_DIR, file.path),                    // CACHE_DIR/file.path
-        path.join(CACHE_DIR, torrent.name, file.path),      // CACHE_DIR/torrent.name/file.path
-        path.join(CACHE_DIR, torrent.name, file.name),      // CACHE_DIR/torrent.name/file.name
-        path.join(CACHE_DIR, file.name),                    // CACHE_DIR/file.name
-    ]
-
-    console.log(`🔍 检查磁盘文件路径...`)
-    console.log(`   file.path = ${file.path}`)
-    console.log(`   file.name = ${file.name}`)
-    console.log(`   torrent.name = ${torrent.name}`)
-
-    // 检查文件是否已完全下载到磁盘
-    let diskFilePath = null
-    let diskFileAvailable = false
-
-    for (const tryPath of possiblePaths) {
-        try {
-            if (fs.existsSync(tryPath)) {
-                const stats = fs.statSync(tryPath)
-                console.log(`   ✓ 找到文件: ${tryPath} (${(stats.size / 1024 / 1024).toFixed(2)} MB)`)
-                if (stats.size >= fileSize * 0.99) {
-                    diskFilePath = tryPath
-                    diskFileAvailable = true
-                    break
-                }
-            }
-        } catch (e) {
-            // 忽略错误，尝试下一个路径
-        }
-    }
+    // 单条确定路径（收敛掉原来的 4 候选试探）：真实落盘 = resolveCacheFilePath（共享 torrentPaths）
+    const diskFilePath = resolveCacheFilePath(CACHE_DIR, file)
+    const diskFileAvailable = isCacheFileComplete(CACHE_DIR, file)
 
     if (!diskFileAvailable) {
         console.log(`   ❌ 未找到完整的磁盘文件，将使用 WebTorrent 流`)

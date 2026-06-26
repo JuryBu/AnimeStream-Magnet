@@ -83,12 +83,16 @@
 - 目标：三合一的「存」真正可用，临时(缓存)/永久(下载目录)二分
 - 依据：`Plan_1_stage4_保存.md`
 - 执行清单：
-  - [ ] 实测 WebTorrent v2 在 Electron 下真实落盘路径，校准 `saveFile` srcPath（不靠猜）
-  - [ ] FileList 每个文件挂「临时下载 / 永久保存」按钮 + 进行中/成功/失败反馈
-  - [ ] 评估 `skipVerify:true` 是否致保存文件分片未校验，决定保存前是否强制校验
-  - [ ] 测单文件 + 多文件种子两种保存场景
-- 验收：能把看中的文件成功存到下载目录，临时/永久语义清晰
-- 证据/产物：改动清单、保存成功的文件路径截图
+  - [x] 新建 `electron/torrentPaths.mjs`：`resolveCacheFilePath`（=join(CACHE_DIR,file.path)，逐行核实 fs-chunk-store addUID=false）+ `isCacheFileComplete`（磁盘真实大小）+ 文件名保留字符清洗
+  - [x] `saveFile` 校准源路径（根除多文件 ENOENT）+ 磁盘大小校验 + 异步拷贝 + 拷后字节复核 + alreadyExists 短路
+  - [x] FileList 加「临时下载/永久保存」双按钮 + 三态（pending转圈/done✓/error✗）；ParsePage 拆 download/save 状态机 + handleSave + 文件级进度轮询驱动 canSave + 本地 saveError
+  - [x] mock 同步用共享 torrentPaths（save srcPath + stream 4候选→单条）保持调试一致
+  - [x] skipVerify 决策：保持 true，但保存完整性改用磁盘真实大小双保险（不信任虚高 progress）
+- 验收（**Electron 实机** + 字节比对）：
+  - [x] 路径单测：单/多文件/含空格/含保留字符 resolveCacheFilePath 全正确
+  - [x] 多文件种子 Sintel：解析→临时下载 Sintel.de.srt→进度100%自动点亮保存→永久保存→**下载目录文件 1652字节，与缓存源 cmp 逐字节一致** ✓（正是旧代码 ENOENT 的失败用例）
+  - [x] 三态 UI：下载✓绿 + 保存✓粉 双按钮可见；进度显示(·100%/·0.5%)；未下完文件保存按钮置灰
+- 证据/产物：commit（见下）；实机截图 + cmp 字节比对输出
 
 ---
 

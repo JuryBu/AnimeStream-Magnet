@@ -85,7 +85,11 @@ class TorrentManager {
                 ...ADD_OPTIONS,
                 path: CACHE_DIR,
             })
-            const infoHash = torrent.infoHash  // magnet 同步带 infohash（缓存赛道据此拉取）
+            // ⚠️ infohash 从 magnet URI 正则提取，绝不能用 torrent.infoHash：
+            // webtorrent 在 add() 后 torrent.infoHash 要到【下一 tick】才就绪（同步取是 undefined），
+            // 直接用会让缓存赛道判空、根本不启动——这正是「死种/无peer 资源解析不出列表」的真凶（已实测坐实）。
+            const ihMatch = /xt=urn:btih:([0-9a-fA-F]{40})/i.exec(magnetUri)
+            const infoHash = ihMatch ? ihMatch[1].toLowerCase() : null
 
             let settled = false
             let cacheTorrent = null  // 缓存赛道 add(buffer) 出来的种子（清理用）
@@ -179,10 +183,11 @@ class TorrentManager {
             })
 
             // 赛道B：缓存兜底（并行竞速）。命中则切换：销毁赛道A → add(buffer) → 秒就绪。
-            if (infoHash) {
-                fetchTorrentFromCache(infoHash, CACHE_FETCH_TIMEOUT_MS).then((buffer) => {
+            const launchCacheRace = (ih) => {
+                if (!ih || settled) return
+                fetchTorrentFromCache(ih, CACHE_FETCH_TIMEOUT_MS).then((buffer) => {
                     if (settled || !buffer) return
-                    console.log(`📦 [缓存命中] ${infoHash.slice(0, 8)}... 拉到 .torrent ${buffer.length}B，切缓存赛道`)
+                    console.log(`📦 [缓存命中] ${ih.slice(0, 8)}... 拉到 .torrent ${buffer.length}B，切缓存赛道`)
                     const addFromBuffer = () => {
                         if (settled) return
                         try {
@@ -201,6 +206,9 @@ class TorrentManager {
                     try { torrent.destroy(addFromBuffer) } catch { addFromBuffer() }
                 }).catch(() => { /* 缓存赛道失败静默，等赛道A 或 timer 收尾 */ })
             }
+            if (infoHash) launchCacheRace(infoHash)
+            // base32 磁链（正则没匹配到 40hex 的少数情况）：等下一 tick torrent.infoHash 就绪再启动
+            else setImmediate(() => launchCacheRace(torrent.infoHash))
         })
     }
 

@@ -107,6 +107,35 @@ inputColor 完全等于 --surface-text，证明绑定成功、随主题变化。
 
 ---
 
+## ★ Stage 9.1：缓存赛道从未触发的 bug + 死种深度调研定论（第二轮反馈）
+
+> 用户实测「死种/无 peer 资源仍解析不出列表」。7 子代理 workflow 深度调研 + 本机实测，定位真凶并修复。
+
+### 真凶：缓存赛道一次都没真正跑过
+- `addMagnet` 里 `const infoHash = torrent.infoHash` 同步取值，但 **webtorrent 在 `add()` 后 infoHash 要到下一 tick 才就绪**（同步取是 `undefined`，已写脚本实测坐实）。
+- 于是 `if(infoHash)` 判空 → 缓存赛道根本不启动 → 只剩死掉的 P2P → 25s 判死种 reject。
+- Stage 9 当初只用 P2P 本身能成的 Sintel 验证，把这个 bug 完全盖住了。
+- **修复**：infohash 改从 magnet URI 正则提取（`/xt=urn:btih:([0-9a-fA-F]{40})/`，立即可用）+ base32 磁链用 `setImmediate` 兜底下一 tick 的 `torrent.infoHash`。
+- **验证**：FC2 测试磁链（itorrents 缓存有 30743B、但全网 0 peer、DHT 仅 1 节点）从「25s 判死种失败」→「2s 出 35 文件」；单元测试（真实 `addMagnet`）+ 真机 Electron（CDP 绕过坏掉的 desktop_launch）端到端双验证 PARSED/35 文件/无死种错误。
+
+### 死种能解析/播放的真相（调研定论）
+- **在线工具「秒播死种」≠ 客户端更强，而是服务端架构**：开源标杆 webtor.io = 机房集群下载 + 永久缓存(S3/Vault) + FFmpeg 转码 HLS，用户播的是服务器副本；debrid(Real-Debrid/TorBox) = 全球共享缓存。真·0 seeder 内容物理不存在于网络，纯客户端信息论上无解（webtor 官方博客自己承认）。
+- **三类死种**：真死种(谁都救不了) / 假死种(还有 peer 只是家用 NAT/限速连不上，客户端可优化) / 已缓存死种(只有 debrid 能救)。
+- **蟒蛇「瞬间出列表」靠自建 DHT 爬虫种子库**(常年挂 DHT 节点被动收 infohash + BEP9 抓 metadata 存库，查询毫秒返回)，不是实时解析。它也播不了真死种(用户实测蟒蛇同样 0B/s)。
+- **我们的对应能力**：`.torrent` 缓存站(itorrents) 就是我们的「种子库」——**修复后只要缓存站有，就能秒出列表**。播放真死种仍无解。
+
+### debrid 路线结论（用户选「先免费验证」，结果路堵）
+- TorBox **免费层不给 API key**（API 在付费墙后，需 Upgrade to Access API）→ 免费验证不可行。
+- 但实测 itorrents 对 FC2 + 二月成人测试组**都命中**(30743B)，说明缓存兜底修好后已能出这些列表，**不必非走 debrid**。
+- debrid 三重不匹配本项目（国内要梯子 / 付费 / 隐私从匿名变留痕），暂缓，留作未来可选赛道 C。
+
+### 实测发现的次要短板（未改，进小本本）
+- **tracker 几乎全超时**（实测 9 种告警），解析全靠 DHT；冷门种 DHT 人少时无 tracker 兜底 → 该换国内可达的 HTTPS tracker / 运行时拉 ngosang best 榜。
+- DHT 偶发只 1 节点（FC2 诊断时）→ bootstrap 健康度 / 预热可优化。
+- uTP 禁用、无 UPnP 端口映射 → 对真死种无效（CGNAT 用户占比高），按对抗验证建议**搁置**。
+
+---
+
 ## 待复核 / 留给未来的设计
 
 - mock 后端接入缓存赛道（当前只 Electron 接了；metadataFetcher 已做成共享模块，可直接复用）。

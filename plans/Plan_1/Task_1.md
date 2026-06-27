@@ -170,8 +170,9 @@
   - [x] 问题2 文字恒白：color 改 `var(--surface-text)` 跟随主题、placeholder 用 color-mix；真机切 light 主题 evaluate 实测 inputColor=rgb(42,42,58)=#2a2a3a；顺手关 spellcheck/autocomplete
   - [x] 问题3 解析增强：双赛道竞速（P2P + .torrent 缓存兜底）。新增 `metadataFetcher.mjs`（https/gzip/忽略SSL/重定向/Promise.any 多站竞速）；`torrentConfig` 加 TORRENT_CACHE_SITES(itorrents.org/.net)+CACHE_FETCH_TIMEOUT_MS(12s<NO_PEERS 25s)；`addMagnet` 抽 handleReady 统一就绪 + 竞速切换。itorrents 实测 200/3.8s、buffer→ready 403ms；真机 Sintel 秒解析
   - [x] 问题4 根目录整洁：git rm test-magnet.mjs/test-webtorrent-simple.mjs；删 server*.log；数据目录(Sintel/、test-download/、缓存成人残留)列给用户定夺
-- 验收：vite build 绿；真机 Electron 四问题逐一验证通过
-- 证据/产物：commit 00ca1d0；新增 electron/metadataFetcher.mjs；改 torrentConfig/torrentManager/index.css/ParsePage
+  - [x] **★ Stage 9.1 关键修复（缓存赛道从未触发的 bug）**：用户实测「死种/无 peer 资源仍解析不出列表」。深度调研(7子代理workflow)+实测定位真凶——`addMagnet` 里 `const infoHash = torrent.infoHash` 同步取是 **undefined**（webtorrent 的 infoHash 要【下一 tick】才就绪），导致 `if(infoHash)` 判空、缓存赛道根本没启动；Stage 9 当初只测 P2P 能成的 Sintel，把这 bug 盖住了。修复：infohash 改从 magnet URI 正则提取(立即可用) + base32 用 setImmediate 兜底。验证：FC2 磁链(itorrents 有缓存30743B 但全网0 peer/DHT仅1节点)从「25s 判死种失败」→「2s 出 35 文件」；单元测试(真实 addMagnet)+ 真机 Electron(CDP绕过坏掉的desktop_launch)端到端双验证
+- 验收：vite build 绿；真机 Electron 四问题逐一验证通过；缓存赛道修复后 FC2 真机端到端 PARSED/35文件/无死种错误
+- 证据/产物：commit 00ca1d0(功能) + <待回填>(缓存赛道修复)；新增 electron/metadataFetcher.mjs；改 torrentConfig/torrentManager/index.css/ParsePage
 
 ---
 
@@ -186,3 +187,6 @@
 - [ ] （Stage9）缓存 fetch 加 AbortController：cancel 解析时同步中止在途 HTTP（当前靠 settled 丢弃，fetch 仍后台跑到超时，无害但不优雅）
 - [ ] （Stage9）缓存命中切换可更聪明：A 已有 peer 且将 ready 时是否值得为缓存 destroy A（当前一律缓存优先）
 - [ ] （Stage9）调研 itorrents 失效时的冗余缓存源 / 国内镜像
+- [ ] ⭐（Stage9.1 实测）tracker 换血：实测 12 个 tracker 几乎全超时（解析全靠 DHT），换国内可达 HTTPS tracker / 运行时拉 ngosang best 榜，提升冷门种(DHT 人少时)的解析成功率——这是下一个最值得做的零风险优化
+- [ ] （Stage9.1 实测）DHT bootstrap 健康度 + 预热（FC2 诊断时 DHT 偶发仅 1 节点，热门 Sintel 时 65 节点）
+- [ ] （Stage9.1 调研）真死种播放：纯客户端信息论无解；要追平在线工具需 debrid(国内梯子/付费/隐私留痕三重不匹配，暂缓) 或服务端缓存(脱离单机定位)。可选低成本兜底：检测到无源时给 webtor.io 外链跳转

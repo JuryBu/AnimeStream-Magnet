@@ -172,7 +172,7 @@
   - [x] 问题4 根目录整洁：git rm test-magnet.mjs/test-webtorrent-simple.mjs；删 server*.log；数据目录(Sintel/、test-download/、缓存成人残留)列给用户定夺
   - [x] **★ Stage 9.1 关键修复（缓存赛道从未触发的 bug）**：用户实测「死种/无 peer 资源仍解析不出列表」。深度调研(7子代理workflow)+实测定位真凶——`addMagnet` 里 `const infoHash = torrent.infoHash` 同步取是 **undefined**（webtorrent 的 infoHash 要【下一 tick】才就绪），导致 `if(infoHash)` 判空、缓存赛道根本没启动；Stage 9 当初只测 P2P 能成的 Sintel，把这 bug 盖住了。修复：infohash 改从 magnet URI 正则提取(立即可用) + base32 用 setImmediate 兜底。验证：FC2 磁链(itorrents 有缓存30743B 但全网0 peer/DHT仅1节点)从「25s 判死种失败」→「2s 出 35 文件」；单元测试(真实 addMagnet)+ 真机 Electron(CDP绕过坏掉的desktop_launch)端到端双验证
 - 验收：vite build 绿；真机 Electron 四问题逐一验证通过；缓存赛道修复后 FC2 真机端到端 PARSED/35文件/无死种错误
-- 证据/产物：commit 00ca1d0(功能) + <待回填>(缓存赛道修复)；新增 electron/metadataFetcher.mjs；改 torrentConfig/torrentManager/index.css/ParsePage
+- 证据/产物：commit 00ca1d0(功能) + 0d7aaeb(缓存赛道修复)；新增 electron/metadataFetcher.mjs；改 torrentConfig/torrentManager/index.css/ParsePage
 
 ---
 

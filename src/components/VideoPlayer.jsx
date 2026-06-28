@@ -9,6 +9,8 @@ const UNSUPPORTED_FORMATS = ['.mkv', '.avi', '.wmv', '.flv', '.rmvb', '.rm']
 const HEVC_WARNING_FORMATS = ['.mkv', '.mp4']  // 可能包含 H.265
 const MAX_RETRY = 6
 const RETRY_INTERVAL = 4000
+// 「有连接但传不动」(弱种/假死种)判定：连续 N 次探测数据零增长即提前失败，治「傻等」
+const STALL_LIMIT = 3
 
 function VideoPlayer({ file, streamUrl, onClose }) {
     const playerRef = useRef(null)
@@ -19,6 +21,8 @@ function VideoPlayer({ file, streamUrl, onClose }) {
     const [retryCount, setRetryCount] = useState(0)
     const [isDeadTorrent, setIsDeadTorrent] = useState(false)  // 死种(全网无源)：外部播放器也救不了
     const retryRef = useRef(0)
+    const lastDownloadedRef = useRef(0)  // 上次探测的已下载字节(判数据是否在增长)
+    const stalledRef = useRef(0)         // 连续零增长次数(有连接但传不动)
 
     const fileExtension = file?.name?.toLowerCase().slice(file.name.lastIndexOf('.')) || ''
     const isUnsupported = UNSUPPORTED_FORMATS.includes(fileExtension)
@@ -86,17 +90,33 @@ function VideoPlayer({ file, streamUrl, onClose }) {
                         setIsDeadTorrent(true)
                         setShowWarning(true)
                         setPlayerState('failed')
-                    } else if (retryRef.current < MAX_RETRY) {
-                        // 有人做种只是慢 → 维持缓冲重试
-                        retryRef.current += 1
-                        setRetryCount(retryRef.current)
-                        setPlayerState('buffering')
-                        timer = setTimeout(probe, RETRY_INTERVAL)
                     } else {
-                        // 重试耗尽仍无数据
-                        setErrorMessage(data.error || '视频缓冲超时，请用外部播放器重试')
-                        setShowWarning(true)
-                        setPlayerState('failed')
+                        // STREAM_NOT_READY：有 peer 在缓冲。检测「有连接但传输停滞」(弱种/假死种)：
+                        // 数据在涨→重置停滞计数继续等；连续零增长达 STALL_LIMIT→提前失败，治「傻等」。
+                        const dl = data.downloaded || 0
+                        if (dl > lastDownloadedRef.current) {
+                            lastDownloadedRef.current = dl
+                            stalledRef.current = 0
+                        } else {
+                            stalledRef.current += 1
+                        }
+                        if (stalledRef.current >= STALL_LIMIT) {
+                            // 有连接却收不到数据 → 弱种/假死种，别再傻等(区别于死种：有 peer，仍可试外部播放器)
+                            setErrorMessage(`连接不稳定，数据传输停滞（已连上 ${data.numPeers || 0} 个源但收不到数据），建议稍后重试或换源`)
+                            setShowWarning(true)
+                            setPlayerState('failed')
+                        } else if (retryRef.current < MAX_RETRY) {
+                            // 数据在缓冲增长 → 给机会维持重试
+                            retryRef.current += 1
+                            setRetryCount(retryRef.current)
+                            setPlayerState('buffering')
+                            timer = setTimeout(probe, RETRY_INTERVAL)
+                        } else {
+                            // 重试耗尽
+                            setErrorMessage(data.error || '视频缓冲超时，请用外部播放器重试')
+                            setShowWarning(true)
+                            setPlayerState('failed')
+                        }
                     }
                 } else {
                     const data = await res.json().catch(() => ({}))
@@ -199,7 +219,7 @@ function VideoPlayer({ file, streamUrl, onClose }) {
                                 <p className="text-white text-lg mb-2">
                                     {errorMessage || '该格式可能不支持浏览器播放'}
                                 </p>
-                                <p className="text-gray-400 text-sm">请使用系统播放器观看</p>
+                                <p className="text-gray-400 text-sm">{isDeadTorrent ? '建议换一个磁链试试' : '请使用系统播放器观看'}</p>
                             </div>
                         </div>
                     )}

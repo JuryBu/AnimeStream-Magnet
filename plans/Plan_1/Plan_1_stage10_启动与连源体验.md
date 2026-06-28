@@ -122,6 +122,17 @@ export const MAX_ANNOUNCE_TRACKERS = 30
 
 ---
 
+## 四·补、弱种快速失败（用户追加 · 治「有 peer 却传不动」的傻等）
+
+**背景**：真机验证用户提供的死种磁链时发现——tracker 换血后「死种」常连上 1-2 个 peer，但这些 peer 在 NAT 后**连得上却传不动数据**（probe 8s 拿到 0 字节）。因 `numPeers>0` 走 `STREAM_NOT_READY` 缓冲重试 6 次，每轮 `probe 8s + 间隔 4s`，**要傻等 ~72s** 才失败——这才是用户「播放不稳定」最常见的情况（比纯死种更普遍）。
+
+**方案**：
+- 后端 `streamServer.mjs`：`STREAM_NOT_READY` 响应体加 `downloaded`（`file.downloaded` 已下载字节）。
+- 前端 `VideoPlayer.jsx`：加 `STALL_LIMIT=3` + `lastDownloadedRef`/`stalledRef`。每次 `STREAM_NOT_READY`：`downloaded` 比上次大 → 数据在涨，重置停滞计数继续等；连续 `STALL_LIMIT` 次零增长 → 判「传输停滞」提前失败（文案区别于死种：有 peer，黄色 + 仍可试外部播放器）。
+- 死种中央副文案按 `isDeadTorrent` 区分（死种「建议换一个磁链试试」，非死种「请使用系统播放器观看」）。
+
+**效果**：纯 0 源 → `NO_SOURCE`(~8s)；有 peer 传不动 → 3 次零增长后失败(~36s，省一半)；真在缓冲(数据在涨) → 不误杀，继续等到 ready 或耗尽。
+
 ## 五、子任务 C：启动脚本收尾
 
 - `StartApp.bat` 代码已完成（见 2.1）。本 Stage 只需：
@@ -145,7 +156,7 @@ export const MAX_ANNOUNCE_TRACKERS = 30
 **Electron 实机（CDP，CC 记录的标准法）**：
 - [ ] 起 `electron . --remote-debugging-port=9223` + `desktop_connect_cdp`（`desktop_launch` 对该 app 报 Unable to connect，用此法绕过）。
 - [ ] 解析一个**正常磁链**：日志能看到 announce 用了更多/HTTPS tracker；能连上源（numPeers > 0 的概率较换血前提升）。
-- [ ] 播放**死种**（FC2 `fc2-ppv-1381424` 或随机 40hex）：~8s 内出「无人做种」诚实提示，**不再转圈 24s**；外部播放器按钮文案对死种合理。
+- [ ] 播放**死种**（用户测试死种磁链 或随机 40hex hash）：~8s 内出「无人做种」诚实提示，**不再转圈 24s**；外部播放器按钮文案对死种合理。
 - [ ] 播放**活种**（Sintel）：正常缓冲 → ready 播放，诚实提示逻辑不误伤。
 
 **启动脚本**：

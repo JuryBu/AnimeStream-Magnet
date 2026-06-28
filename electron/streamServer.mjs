@@ -195,7 +195,8 @@ class StreamServer {
                 if (peers === 0) {
                     return sendError(res, 503, 'NO_SOURCE', '该资源当前无人做种（死种），无法获取视频数据', { numPeers: 0 })
                 }
-                return sendError(res, probe.code || 503, 'STREAM_NOT_READY', '视频数据正在缓冲，请稍候重试', { numPeers: peers })
+                // 带上已下载字节，供前端判「有连接但传输停滞」(弱种/假死种)，治傻等
+                return sendError(res, probe.code || 503, 'STREAM_NOT_READY', '视频数据正在缓冲，请稍候重试', { numPeers: peers, downloaded: file.downloaded || 0 })
             }
 
             const stream = probe.stream

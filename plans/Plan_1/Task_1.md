@@ -190,14 +190,16 @@
   - [x] **B 播放诚实提示**
     - [x] `streamServer.mjs` probe 超时按 `numPeers` 分流：0→`NO_SOURCE`(该资源无人做种)，>0→`STREAM_NOT_READY`(缓冲中)
     - [x] `VideoPlayer.jsx` 加 `isDeadTorrent` 态；503 先读 `code`：`NO_SOURCE` 立即 failed 不重试 + 红色「换磁链」文案(不显示 VLC 按钮)；有源维持重试
+    - [x] **弱种快速失败**(用户追加)：streamServer `STREAM_NOT_READY` 返 `downloaded`；VideoPlayer 加 `STALL_LIMIT=3` + lastDownloaded/stalled，连续 3 次零增长即判「传输停滞」失败(治「有 peer 传不动」的傻等 ~72s)；死种中央副文案改「建议换一个磁链」
   - [x] **C 启动脚本**：代码完成(纯 ASCII LOGO + 直连 electron.exe + 退出只杀本项目 electron/5173 node)；真机 electron 直连启动验证 OK；LOGO/前半段 CC 已验
 - 验收：
   - [x] 静态：trackerSource import 跑通(sandbox)；`npm run build` 绿(440 模块/7.15s)；后端 4 mjs `node --check` ALL_SYNTAX_OK；两处 add 均用 announceList
   - [x] 引擎实测：榜单 4/4 可达；HTTPS 15 条；列表 HTTPS 在前、总数=30、含兜底
   - [x] Electron 实机(CDP 9223)：主进程日志「🔗 tracker 换血完成：30 个（HTTPS 15）」；解析 Sintel 3s/11文件、健康度「源充足 8 peers」(连源真改善)；UI/标题栏/健康度徽章/下载保存正常
-  - [~] 死种诚实提示端到端：逻辑+静态已验；死种需成人对照组(FC2)，建议用户自测（已缓存 Sintel 走磁盘直读测不到 probe 分支）
+  - [x] **死种 NO_SOURCE 端到端**(用户提供的死种磁链)：后端 fetch 未缓存视频文件 → **8.4s 返 NO_SOURCE/numPeers=0**；前端点播放 → 红色死种框「无人做种(死种)」+「换用 VLC 也无效,建议换磁链」+ 无外部播放器按钮，**真机截图确认**
+  - [~] 弱种 stalled 端到端：逻辑+静态已验(build 绿)、STREAM_NOT_READY 基础分支真机过；「有 peer 传不动→3 次停滞失败」因 peer 数动态不可控未端到端复现
   - [~] StartApp.bat 完整退出清理：代码审查确认(taskkill electron + netstat 5173 node，不误杀其它 node)；完整双击流程建议用户体验
-- 证据/产物：commit（待填）；真机日志 tracker 换血 30/HTTPS15 + Sintel 3s/11文件/8peers；sandbox fetchBestTrackers 30 条 HTTPS 优先
+- 证据/产物：commit `17c78bc`（本地，未 push）；真机日志 tracker 换血 30/HTTPS15 + Sintel 3s/11文件/8peers；sandbox fetchBestTrackers 30 条 HTTPS 优先
 
 ---
 

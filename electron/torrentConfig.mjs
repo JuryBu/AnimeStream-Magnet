@@ -47,6 +47,36 @@ export const WSS_TRACKERS = [
 ]
 
 // ─────────────────────────────────────────────
+// HTTPS tracker（Stage 10 · tracker 换血核心）
+// 用户网络对 UDP 有 QoS 限制 → 写死的 UDP tracker 几乎全超时、解析全靠 DHT。
+// HTTPS 走 443/TCP 不受 UDP QoS 影响，是「暂无连接源」最实在的补充。
+// 下列为实测自 ngosang trackers_all_https 的保底集（2026-06），
+// 运行时 trackerSource 会拉最新 HTTPS 榜覆盖；这里是「拉榜失败也有 HTTPS」的兜底。
+// ─────────────────────────────────────────────
+export const HTTPS_TRACKERS = [
+    'https://tracker.gcrenwp.top:443/announce',
+    'https://tracker.bt4g.com:443/announce',
+    'https://tracker.nekomi.cn:443/announce',
+    'https://tr.zukizuki.org:443/announce',
+    'https://tracker.tamersunion.org:443/announce',
+]
+
+// 运行时拉取的公共 tracker 榜单 URL（trackerSource.fetchBestTrackers 用）。
+// 重点抓 trackers_all_https（纯 HTTPS）；best 榜多为 UDP，作补充。
+// jsdelivr CDN 优先、raw.githubusercontent 兜底，各拉各的任一成功即用。
+// 实测(2026-06)：4 URL 国内全可达 200；all_https=14 条 HTTPS、best=20 条 UDP。
+export const TRACKER_LIST_URLS = [
+    'https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_all_https.txt',
+    'https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_best.txt',
+    'https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all_https.txt',
+    'https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best.txt',
+]
+// 拉榜单次超时（ms）
+export const TRACKER_FETCH_TIMEOUT_MS = 8_000
+// 单次解析 announce 的 tracker 上限（过多拖慢握手，HTTPS 优先填充）
+export const MAX_ANNOUNCE_TRACKERS = 30
+
+// ─────────────────────────────────────────────
 // .torrent 缓存站（解析「第二赛道」：用 infohash 直接 HTTP 拉 .torrent 文件）
 // 这是把解析能力从「纯 P2P」提升到「死种也能出文件列表」的关键：
 //   缓存站按 infohash 存过的 .torrent，HTTP 秒取 → 喂 client.add(buffer) 立即就绪，
@@ -64,8 +94,9 @@ export const TORRENT_CACHE_SITES = [
 // 保证「死种早判」前缓存赛道已有结论，逻辑不打架。
 export const CACHE_FETCH_TIMEOUT_MS = 12_000
 
-// Node 后端实际 announce 用这个（语义清晰的别名）
-export const NODE_TRACKERS = UDP_TRACKERS
+// Node 后端实际 announce 用这个：HTTPS 优先（用户网络 UDP 受限）+ UDP 补位，去重。
+// 这是「拉榜前 / 拉榜失败」的兜底列表；trackerSource 拉成后会用更新的覆盖。
+export const NODE_TRACKERS = [...new Set([...HTTPS_TRACKERS, ...UDP_TRACKERS])]
 
 // ─────────────────────────────────────────────
 // WebTorrent 客户端构造选项

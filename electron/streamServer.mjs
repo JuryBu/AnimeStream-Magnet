@@ -188,7 +188,14 @@ class StreamServer {
             // 否则走 WebTorrent 引擎流 + 就绪探测（杜绝空 206）
             const probe = await probeStreamReady(file, range)
             if (!probe.ok) {
-                return sendError(res, probe.code || 503, 'STREAM_NOT_READY', '视频数据正在缓冲，请稍候重试', { numPeers: torrent.numPeers })
+                // 诚实化（Stage 10）：探测窗口内拿不到数据时，按 numPeers 区分「真没源」vs「有源在缓冲」。
+                // numPeers===0 → 死种（全网无人做种），回 NO_SOURCE 让前端立即诚实告知、别傻等重试；
+                // numPeers>0  → 有人做种只是慢，回 STREAM_NOT_READY 维持缓冲重试。
+                const peers = torrent.numPeers
+                if (peers === 0) {
+                    return sendError(res, 503, 'NO_SOURCE', '该资源当前无人做种（死种），无法获取视频数据', { numPeers: 0 })
+                }
+                return sendError(res, probe.code || 503, 'STREAM_NOT_READY', '视频数据正在缓冲，请稍候重试', { numPeers: peers })
             }
 
             const stream = probe.stream

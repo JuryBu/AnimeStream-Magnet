@@ -16,6 +16,7 @@
 - ✅ **去敏感审核**：成人测试磁链已换 Sintel；敏感物（node_modules / Sintel.mp4 / test-download / *.log）已 gitignore
 - ✅ **已上线**：public 远端 `github.com/JuryBu/AnimeStream-Magnet`（main 分支，Stage 0-8 全部 push）
 - ✅ **Stage 9**（2026-06-27 第二轮反馈）：解析双赛道竞速(P2P + .torrent 缓存兜底) + 输入框图标/配色修复 + 根目录整洁，真机验证通过（见 [Task_1.md](Plan_1/Task_1.md)）
+- 🔄 **Stage 10**（WSF 接力 CC 对话 `ce6a557f` 轮次30，AI 做到一半撞 API 400 中断）：启动脚本收尾 + tracker 换血(补 HTTPS 连源) + 死种播放诚实提示（**进行中**，见 [Plan_1/Plan_1_stage10_启动与连源体验.md](Plan_1/Plan_1_stage10_启动与连源体验.md)）
 
 ## 🗺️ Stage 速览（后端 ↔ 前端**交错推进**，每轮都有看得见的成果）
 
@@ -30,6 +31,7 @@
 | 7 | 增强 | 历史一键重解析 + 收藏夹 + 下载队列 | `Plan_1/Plan_1_stage7_增强.md` |
 | 8 | 收尾 | 字体本地化 + 生产打包 + push | `Plan_1/Plan_1_stage8_收尾.md` |
 | 9 | 全栈 | 解析双赛道竞速(P2P + .torrent 缓存兜底) + 输入框图标/配色修复 + 根目录整洁 | `Plan_1/Plan_1_stage9_解析增强与体验修复.md` |
+| 10 | 全栈 | 启动脚本收尾 + tracker 换血(补 HTTPS 连源) + 死种播放诚实提示（接力 CC 轮次30）| `Plan_1/Plan_1_stage10_启动与连源体验.md` |
 
 ## 🧭 全局决策准则（用户定，自主决策时最高纲领）
 

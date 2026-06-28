@@ -1,6 +1,7 @@
 import WebTorrent from 'webtorrent'
 import { WT_OPTIONS, ADD_OPTIONS, TIMEOUTS, CACHE_FETCH_TIMEOUT_MS, classifyTimeout } from './torrentConfig.mjs'
 import { fetchTorrentFromCache } from './metadataFetcher.mjs'
+import { fetchBestTrackers } from './trackerSource.mjs'
 import { resolveCacheFilePath, isCacheFileComplete } from './torrentPaths.mjs'
 import path from 'path'
 import os from 'os'
@@ -26,6 +27,19 @@ class TorrentManager {
         // 跟踪解析中的磁链，支持并发解析 + 中止（移植自 mockApi 雏形）
         // key: magnetUri  value: { torrent, timeoutId, reject, startedAt }
         this.pendingMagnets = new Map()
+
+        // announce 列表：初始用写死兜底（HTTPS 优先），构造时异步拉最新榜覆盖（不阻塞构造）。
+        // Stage 10 tracker 换血：用户网络 UDP 受限，靠 HTTPS tracker 改善「暂无连接源」。
+        this.announceList = [...ADD_OPTIONS.announce]
+        fetchBestTrackers()
+            .then((list) => {
+                if (Array.isArray(list) && list.length) {
+                    this.announceList = list
+                    const httpsN = list.filter((t) => t.startsWith('https')).length
+                    console.log(`🔗 tracker 换血完成：${list.length} 个（HTTPS ${httpsN}），已用于后续解析`)
+                }
+            })
+            .catch((e) => console.error(`⚠️ tracker 拉榜失败，沿用写死兜底: ${e.message}`))
 
         // 全局错误处理
         this.client.on('error', (err) => {
@@ -80,9 +94,10 @@ class TorrentManager {
             const startedAt = Date.now()
             console.log(`📥 [解析开始] ${magnetUri.substring(0, 60)}...`)
 
-            // 赛道A：共享 ADD_OPTIONS（含公共 tracker + skipVerify:false），path 用本后端 CACHE_DIR
+            // 赛道A：共享 ADD_OPTIONS（skipVerify:false 等）+ 动态 announce（换血后的 tracker），path 用本后端 CACHE_DIR
             const torrent = this.client.add(magnetUri, {
                 ...ADD_OPTIONS,
+                announce: this.announceList,
                 path: CACHE_DIR,
             })
             // ⚠️ infohash 从 magnet URI 正则提取，绝不能用 torrent.infoHash：
@@ -191,7 +206,7 @@ class TorrentManager {
                     const addFromBuffer = () => {
                         if (settled) return
                         try {
-                            cacheTorrent = this.client.add(buffer, { ...ADD_OPTIONS, path: CACHE_DIR })
+                            cacheTorrent = this.client.add(buffer, { ...ADD_OPTIONS, announce: this.announceList, path: CACHE_DIR })
                         } catch (e) {
                             console.error(`❌ [缓存赛道 add 失败] ${e.message}（交回 timer 兜底）`)
                             return

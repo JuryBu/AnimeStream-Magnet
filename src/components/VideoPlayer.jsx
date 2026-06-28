@@ -17,6 +17,7 @@ function VideoPlayer({ file, streamUrl, onClose }) {
     // 播放状态机：probing(探测中) | buffering(缓冲中,自动重试) | ready(可播) | failed(真失败)
     const [playerState, setPlayerState] = useState('probing')
     const [retryCount, setRetryCount] = useState(0)
+    const [isDeadTorrent, setIsDeadTorrent] = useState(false)  // 死种(全网无源)：外部播放器也救不了
     const retryRef = useRef(0)
 
     const fileExtension = file?.name?.toLowerCase().slice(file.name.lastIndexOf('.')) || ''
@@ -76,11 +77,27 @@ function VideoPlayer({ file, streamUrl, onClose }) {
                 if (cancelled) return
                 if (res.status === 206 || res.status === 200) {
                     setPlayerState('ready')   // 有数据，交给 Plyr
-                } else if (res.status === 503 && retryRef.current < MAX_RETRY) {
-                    retryRef.current += 1
-                    setRetryCount(retryRef.current)
-                    setPlayerState('buffering')   // 缓冲中，定时重试
-                    timer = setTimeout(probe, RETRY_INTERVAL)
+                } else if (res.status === 503) {
+                    // 诚实化（Stage 10）：先读 body 的 code 区分「死种」与「缓冲中」
+                    const data = await res.json().catch(() => ({}))
+                    if (data.code === 'NO_SOURCE') {
+                        // 真死种：全网无人做种，立即诚实告知，别傻等 6 次重试
+                        setErrorMessage(data.error || '该资源当前无人做种（死种），无法播放')
+                        setIsDeadTorrent(true)
+                        setShowWarning(true)
+                        setPlayerState('failed')
+                    } else if (retryRef.current < MAX_RETRY) {
+                        // 有人做种只是慢 → 维持缓冲重试
+                        retryRef.current += 1
+                        setRetryCount(retryRef.current)
+                        setPlayerState('buffering')
+                        timer = setTimeout(probe, RETRY_INTERVAL)
+                    } else {
+                        // 重试耗尽仍无数据
+                        setErrorMessage(data.error || '视频缓冲超时，请用外部播放器重试')
+                        setShowWarning(true)
+                        setPlayerState('failed')
+                    }
                 } else {
                     const data = await res.json().catch(() => ({}))
                     setErrorMessage(data.error || '视频暂时无法播放，请用外部播放器')
@@ -188,35 +205,48 @@ function VideoPlayer({ file, streamUrl, onClose }) {
                     )}
                 </div>
 
-                {/* 警告和外部播放器按钮 */}
+                {/* 警告区（Stage 10 诚实化）：死种 vs 格式不支持/缓冲失败 两种形态 */}
                 <AnimatePresence>
                     {(showWarning || mightBeHEVC) && (
                         <motion.div
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: 10 }}
-                            className="mt-4 p-4 rounded-xl bg-yellow-500/20 border border-yellow-500/30"
+                            className={`mt-4 p-4 rounded-xl border ${isDeadTorrent ? 'bg-red-500/20 border-red-500/30' : 'bg-yellow-500/20 border-yellow-500/30'}`}
                         >
-                            <div className="flex items-start gap-3">
-                                <HiOutlineExclamation className="w-6 h-6 text-yellow-400 flex-shrink-0 mt-0.5" />
-                                <div className="flex-1">
-                                    <p className="text-yellow-200 font-medium">
-                                        {isUnsupported || failed
-                                            ? '该视频无法在浏览器播放'
-                                            : '如果视频无法正常播放（如 H.265/HEVC 编码）'}
-                                    </p>
-                                    <p className="text-yellow-200/70 text-sm mt-1">
-                                        推荐使用 VLC、PotPlayer 等播放器打开本地流地址
-                                    </p>
+                            {isDeadTorrent ? (
+                                // 死种：外部播放器同样救不了（数据下不到），给「换磁链」建议、不显示打开按钮
+                                <div className="flex items-start gap-3">
+                                    <HiOutlineExclamation className="w-6 h-6 text-red-400 flex-shrink-0 mt-0.5" />
+                                    <div className="flex-1">
+                                        <p className="text-red-200 font-medium">该资源当前无人做种（死种）</p>
+                                        <p className="text-red-200/70 text-sm mt-1">
+                                            全网找不到做种者，内容数据无法下载——这是 P2P 的物理限制，换用 VLC 等其它工具同样无效，建议换一个磁链。
+                                        </p>
+                                    </div>
                                 </div>
-                                <button
-                                    onClick={openInExternalPlayer}
-                                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-yellow-500 hover:bg-yellow-400 text-black font-semibold transition-colors"
-                                >
-                                    <HiOutlineExternalLink className="w-5 h-5" />
-                                    <span>在系统播放器中打开</span>
-                                </button>
-                            </div>
+                            ) : (
+                                <div className="flex items-start gap-3">
+                                    <HiOutlineExclamation className="w-6 h-6 text-yellow-400 flex-shrink-0 mt-0.5" />
+                                    <div className="flex-1">
+                                        <p className="text-yellow-200 font-medium">
+                                            {isUnsupported || failed
+                                                ? '该视频无法在浏览器播放'
+                                                : '如果视频无法正常播放（如 H.265/HEVC 编码）'}
+                                        </p>
+                                        <p className="text-yellow-200/70 text-sm mt-1">
+                                            推荐使用 VLC、PotPlayer 等播放器打开本地流地址
+                                        </p>
+                                    </div>
+                                    <button
+                                        onClick={openInExternalPlayer}
+                                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-yellow-500 hover:bg-yellow-400 text-black font-semibold transition-colors"
+                                    >
+                                        <HiOutlineExternalLink className="w-5 h-5" />
+                                        <span>在系统播放器中打开</span>
+                                    </button>
+                                </div>
+                            )}
                         </motion.div>
                     )}
                 </AnimatePresence>

@@ -176,6 +176,31 @@
 
 ---
 
+## Stage 10：启动体验 + 连源增强 + 播放诚实化（接力自 CC 对话轮次30）
+
+- 目标：启动脚本收尾 + tracker 换血(补 HTTPS 连源) + 死种播放诚实提示
+- 依据：`Plan_1_stage10_启动与连源体验.md`；接力自 CC 对话 `ce6a557f` 轮次30（AI 做到一半撞 API 400「organization disabled」中断，转 WSF）
+- 接力断点：StartApp.bat 改完未提交；trackerSource.mjs 半成品且坏（缺 config 常量会崩）；播放诚实提示未动
+- 执行清单：
+  - [x] **A tracker 换血**
+    - [x] `torrentConfig.mjs` 补 `TRACKER_LIST_URLS`(all_https+best 榜, jsdelivr+raw 冗余) / `TRACKER_FETCH_TIMEOUT_MS=8s` / `MAX_ANNOUNCE_TRACKERS=30` + `HTTPS_TRACKERS` 写死兜底；`NODE_TRACKERS` 改 HTTPS 优先合并去重
+    - [x] `trackerSource.mjs` 修好(import 换 `NODE_TRACKERS`/`MAX_ANNOUNCE_TRACKERS`) + `prioritizeAndCap` HTTPS 优先排序 + 限流 30 + 全失败兜底回 `NODE_TRACKERS`
+    - [x] `torrentManager.mjs` 接线：import `fetchBestTrackers`；构造异步拉榜缓存 `this.announceList`(初始=写死兜底,不阻塞)；赛道A + 缓存赛道两处 `client.add` 用 `announce: this.announceList`
+    - [x] sandbox 实测：4 URL 国内全可达 200(438ms~1.4s)；all_https=14 条 HTTPS；`fetchBestTrackers()` 返回 30 条(HTTPS 15 全排最前+http2+udp13)、限流准、HTTPS 优先=true
+  - [x] **B 播放诚实提示**
+    - [x] `streamServer.mjs` probe 超时按 `numPeers` 分流：0→`NO_SOURCE`(该资源无人做种)，>0→`STREAM_NOT_READY`(缓冲中)
+    - [x] `VideoPlayer.jsx` 加 `isDeadTorrent` 态；503 先读 `code`：`NO_SOURCE` 立即 failed 不重试 + 红色「换磁链」文案(不显示 VLC 按钮)；有源维持重试
+  - [x] **C 启动脚本**：代码完成(纯 ASCII LOGO + 直连 electron.exe + 退出只杀本项目 electron/5173 node)；真机 electron 直连启动验证 OK；LOGO/前半段 CC 已验
+- 验收：
+  - [x] 静态：trackerSource import 跑通(sandbox)；`npm run build` 绿(440 模块/7.15s)；后端 4 mjs `node --check` ALL_SYNTAX_OK；两处 add 均用 announceList
+  - [x] 引擎实测：榜单 4/4 可达；HTTPS 15 条；列表 HTTPS 在前、总数=30、含兜底
+  - [x] Electron 实机(CDP 9223)：主进程日志「🔗 tracker 换血完成：30 个（HTTPS 15）」；解析 Sintel 3s/11文件、健康度「源充足 8 peers」(连源真改善)；UI/标题栏/健康度徽章/下载保存正常
+  - [~] 死种诚实提示端到端：逻辑+静态已验；死种需成人对照组(FC2)，建议用户自测（已缓存 Sintel 走磁盘直读测不到 probe 分支）
+  - [~] StartApp.bat 完整退出清理：代码审查确认(taskkill electron + netstat 5173 node，不误杀其它 node)；完整双击流程建议用户体验
+- 证据/产物：commit（待填）；真机日志 tracker 换血 30/HTTPS15 + Sintel 3s/11文件/8peers；sandbox fetchBestTrackers 30 条 HTTPS 优先
+
+---
+
 ## 待复核 / 小本本
 
 - [ ] `saveFile` 路径在多文件种子下的真实行为待 Stage 4 实测确认（别照搬 mock 的 4 候选路径试探，要收敛成确定逻辑）
@@ -187,6 +212,6 @@
 - [ ] （Stage9）缓存 fetch 加 AbortController：cancel 解析时同步中止在途 HTTP（当前靠 settled 丢弃，fetch 仍后台跑到超时，无害但不优雅）
 - [ ] （Stage9）缓存命中切换可更聪明：A 已有 peer 且将 ready 时是否值得为缓存 destroy A（当前一律缓存优先）
 - [ ] （Stage9）调研 itorrents 失效时的冗余缓存源 / 国内镜像
-- [ ] ⭐（Stage9.1 实测）tracker 换血：实测 12 个 tracker 几乎全超时（解析全靠 DHT），换国内可达 HTTPS tracker / 运行时拉 ngosang best 榜，提升冷门种(DHT 人少时)的解析成功率——这是下一个最值得做的零风险优化
+- [x] ⭐（Stage9.1 实测 → **Stage 10 已实现**）tracker 换血：实测 12 个写死 tracker 几乎全超时（解析全靠 DHT）→ Stage 10 改运行时拉 ngosang `trackers_all_https` 榜（HTTPS 优先 + 限流 30 + 写死兜底），真机换血 30 个(HTTPS 15)、连源 8 peers
 - [ ] （Stage9.1 实测）DHT bootstrap 健康度 + 预热（FC2 诊断时 DHT 偶发仅 1 节点，热门 Sintel 时 65 节点）
 - [ ] （Stage9.1 调研）真死种播放：纯客户端信息论无解；要追平在线工具需 debrid(国内梯子/付费/隐私留痕三重不匹配，暂缓) 或服务端缓存(脱离单机定位)。可选低成本兜底：检测到无源时给 webtor.io 外链跳转

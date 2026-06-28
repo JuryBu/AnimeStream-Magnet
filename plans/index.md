@@ -16,7 +16,7 @@
 - ✅ **去敏感审核**：成人测试磁链已换 Sintel；敏感物（node_modules / Sintel.mp4 / test-download / *.log）已 gitignore
 - ✅ **已上线**：public 远端 `github.com/JuryBu/AnimeStream-Magnet`（main 分支，Stage 0-8 全部 push）
 - ✅ **Stage 9**（2026-06-27 第二轮反馈）：解析双赛道竞速(P2P + .torrent 缓存兜底) + 输入框图标/配色修复 + 根目录整洁，真机验证通过（见 [Task_1.md](Plan_1/Task_1.md)）
-- ✅ **Stage 10**（WSF 接力 CC 对话 `ce6a557f` 轮次30，API 400 中断）：启动脚本收尾 + tracker 换血(补 HTTPS 连源，真机连源 8 peers) + 死种播放诚实提示（commit `17c78bc`，**本地未 push**；死种端到端待用户对照组自测）
+- ✅ **Stage 10**（WSF 接力 CC 对话 `ce6a557f` 轮次30，API 400 中断）：启动脚本收尾 + tracker 换血(补 HTTPS 连源，真机连源 8 peers) + 死种播放诚实提示(NO_SOURCE 真机 8.4s) + 弱种快速失败（commit `17c78bc`+`1b2c15f`，**已 push main**，去敏感审查通过）
 
 ## 🗺️ Stage 速览（后端 ↔ 前端**交错推进**，每轮都有看得见的成果）
 

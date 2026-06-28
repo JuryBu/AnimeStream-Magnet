@@ -199,7 +199,7 @@
   - [x] **死种 NO_SOURCE 端到端**(用户提供的死种磁链)：后端 fetch 未缓存视频文件 → **8.4s 返 NO_SOURCE/numPeers=0**；前端点播放 → 红色死种框「无人做种(死种)」+「换用 VLC 也无效,建议换磁链」+ 无外部播放器按钮，**真机截图确认**
   - [~] 弱种 stalled 端到端：逻辑+静态已验(build 绿)、STREAM_NOT_READY 基础分支真机过；「有 peer 传不动→3 次停滞失败」因 peer 数动态不可控未端到端复现
   - [~] StartApp.bat 完整退出清理：代码审查确认(taskkill electron + netstat 5173 node，不误杀其它 node)；完整双击流程建议用户体验
-- 证据/产物：commit `17c78bc`（本地，未 push）；真机日志 tracker 换血 30/HTTPS15 + Sintel 3s/11文件/8peers；sandbox fetchBestTrackers 30 条 HTTPS 优先
+- 证据/产物：commit `17c78bc`+`1b2c15f`（**已 push main**，`ed244a6..1b2c15f`，去敏感审查通过）；真机日志 tracker 换血 30/HTTPS15 + Sintel 3s/11文件/8peers + 死种 8.4s NO_SOURCE；sandbox fetchBestTrackers 30 条 HTTPS 优先
 
 ---
 

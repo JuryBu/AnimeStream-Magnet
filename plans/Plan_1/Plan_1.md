@@ -124,7 +124,7 @@ plans/         本规划体系
 - **推进**：后端↔前端交错，8 Stage。
 - **结构**：plans/ 新文件夹结构（本目录）。
 - **去敏感**：两测试脚本的成人磁链（btih `9e667545…`）已换真 Sintel（`08ada5a7…`）；`test-download/`(成人)/`Sintel/`(124M)/`*.log`(含用户名)/`node_modules` 已 gitignore；`user.email=…@qq.com` 是 GitHub 绑定邮箱、用户认可不改；`user.name=JuryBu`。
-- **git**：baseline `62988a7`@`master`；工作分支 `dev`；remote 待加、push 前线上抽查（搜 `9e6675`/邮箱/大文件）。
+- **git**：**统一单 `main` 分支**（2026-06-28 起；早期 baseline `62988a7`@`master` + 工作分支 `dev` 已删，内容全在 main、零丢失）；远端 `origin/main`（`github.com/JuryBu/AnimeStream-Magnet`）。之后只用 main。
 - **调试**：web-fetcher 调 Electron。
 
 ## 九、全局设计原则（贯穿所有 Stage）
